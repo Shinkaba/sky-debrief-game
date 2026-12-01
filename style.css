@@ -1,0 +1,532 @@
+:root {
+  --bg: #050a11;
+  --panel: rgba(9, 22, 33, 0.74);
+  --line: #2fd6c8;
+  --line-dim: rgba(47, 214, 200, 0.22);
+  --text: #d8f3ef;
+  --muted: #6c9693;
+  --amber: #ffb547;
+  --red: #ff4d5e;
+  --good: #7dffa8;
+}
+
+/* 設定の「色覚に配慮」：赤と緑を見分けやすい色に変える（game.js の applyPalette と同じ色） */
+body.cb { --amber: #f0e442; --red: #ff6a1f; }
+/* 英語の表示：見出しの英語の小さな字は、見出しそのものが英語になるので隠す。リザルトの項目は英語の字を大きく */
+html[lang=en] .missions .mn small, html[lang=en] .mname small, html[lang=en] .modal-box h2 small, html[lang=en] .screen h1 small, html[lang=en] .screen h4 small, html[lang=en] .panel h3 small { display: none; }
+html[lang=en] .row .k small { font-size: 13px; margin-left: 0; color: var(--text); letter-spacing: .12em; }
+/* 設定の「文字の大きさ」：小窓（操作説明・設定など）と一時停止メニューも大きくする */
+.modal-box, .pm-box { zoom: var(--ui-scale, 1); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+  font-family: "Noto Sans JP", system-ui, sans-serif; }
+body { background: radial-gradient(ellipse at 50% 40%, #0b1c2a 0%, #050a11 70%); }
+
+#viewport { position: fixed; inset: 0; }
+#viewport::after { /* 走査線 */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);
+}
+
+/* ---------- ステージ（1600x900 を画面に合わせて拡大縮小） ---------- */
+.stage {
+  position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px;
+  display: grid; gap: 16px; padding: 24px 32px;
+  grid-template-columns: 420px 1fr 440px;
+  grid-template-rows: 64px 150px 1fr 196px 40px;
+  user-select: none; cursor: default;
+}
+.bg-grid { position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(rgba(47,214,200,.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(47,214,200,.035) 1px, transparent 1px) 0 0 / 40px 40px;
+  mask-image: radial-gradient(ellipse at center, #000 40%, transparent 85%); }
+
+/* ---------- ヘッダー ---------- */
+.hdr { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid var(--line-dim); opacity: 0; transform: translateY(-10px);
+  transition: opacity .4s, transform .4s; }
+.on-hdr .hdr { opacity: 1; transform: none; }
+.hdr-l { display: flex; align-items: baseline; gap: 22px; }
+.op { font: 600 13px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); }
+.mno { font: 700 22px "Chakra Petch"; letter-spacing: .15em; color: var(--line); }
+.mname { font-size: 26px; font-weight: 700; letter-spacing: .08em; }
+.mname small { font: 400 13px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-left: 14px; }
+.hdr-r { display: flex; gap: 18px; align-items: center; font: 600 14px "Chakra Petch"; letter-spacing: .3em; }
+.hdr-r .tag { padding: 4px 12px; border: 1px solid var(--line); color: var(--line); }
+.hdr-r .date { color: var(--muted); }
+
+/* ---------- 結果の帯 ---------- */
+.banner { --acc: var(--line); grid-column: 1 / -1; position: relative; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; }
+.banner.failed { --acc: var(--red); }
+.banner > * { visibility: hidden; }
+.on-banner .banner > * { visibility: visible; }
+.banner-band { position: absolute; inset: 18px 0; transform-origin: center;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--acc) 16%, transparent) 18%,
+    color-mix(in srgb, var(--acc) 16%, transparent) 82%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--acc) 45%, transparent); }
+.on-banner .banner-band { animation: band .5s cubic-bezier(.2,.8,.2,1) both; }
+.banner-text { position: relative; font: 700 84px/1 "Chakra Petch"; letter-spacing: .2em; color: #effffc;
+  text-shadow: 0 0 28px var(--acc), 0 0 2px var(--acc); padding-left: .2em; }
+.banner.failed .banner-text { color: #ffe3e6; }
+.on-banner .banner-text { animation: reveal .7s .15s steps(14) both, flicker .5s .85s both; }
+.banner-sub { position: relative; font: 600 15px "Chakra Petch"; letter-spacing: .35em; color: var(--acc); }
+.banner-sub span { font-family: "Noto Sans JP"; letter-spacing: .15em; color: var(--text); margin-left: 16px; }
+.on-banner .banner-sub { animation: fadein .5s .8s both; }
+
+@keyframes band { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes flicker { 0%,40%,80% { opacity: 1; } 20%,60% { opacity: .35; } 100% { opacity: 1; } }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- パネル ---------- */
+.panel { position: relative; background: var(--panel); border: 1px solid var(--line-dim);
+  padding: 12px 18px; opacity: 0; transform: translateY(10px); transition: opacity .4s, transform .4s;
+  overflow: hidden; }
+.on-panels .panel { opacity: 1; transform: none; }
+.on-panels .panel:nth-of-type(2) { transition-delay: .08s; }
+.on-panels .panel:nth-of-type(3) { transition-delay: .16s; }
+.on-panels .panel:nth-of-type(4) { transition-delay: .24s; }
+.on-panels .panel:nth-of-type(5) { transition-delay: .32s; }
+.on-panels .panel:nth-of-type(6) { transition-delay: .40s; }
+.panel::before, .panel::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--line); }
+.panel::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.panel::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.panel h3 { font: 600 13px "Chakra Petch"; letter-spacing: .28em; color: var(--line);
+  display: flex; align-items: baseline; gap: 12px; padding-bottom: 6px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--line-dim); }
+.panel h3 small { font: 400 11px "Noto Sans JP"; letter-spacing: .12em; color: var(--muted); }
+.panel h3 .cnt { margin-left: auto; font-family: "Share Tech Mono"; letter-spacing: .1em; color: var(--text); }
+
+.p-record { grid-column: 1; grid-row: 3; }
+.p-map    { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; }
+.p-log    { grid-column: 3; grid-row: 3; display: flex; flex-direction: column; }
+.p-score  { grid-column: 1; grid-row: 4; }
+.p-rank   { grid-column: 2; grid-row: 4; }
+.p-reward { grid-column: 3; grid-row: 4; }
+
+/* ---------- 数値の行 ---------- */
+.row { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; animation: rowin .3s both; }
+.row .k { font-size: 15px; white-space: nowrap; }
+.row .k small { font: 600 10px "Chakra Petch"; letter-spacing: .2em; color: var(--muted); margin-left: 8px; }
+.row .dots { flex: 1; border-bottom: 1px dotted var(--line-dim); transform: translateY(-5px); }
+.row .v { font: 600 24px "Chakra Petch"; font-variant-numeric: tabular-nums; text-align: right; min-width: 90px; }
+.row .v small { font-size: 14px; color: var(--muted); margin-left: 2px; }
+.p-score .row { padding: 2px 0; }
+.p-score .row .k { font-size: 13px; }
+.p-score .row .v { font-size: 17px; color: var(--text); }
+@keyframes rowin { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+
+.total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; padding-top: 4px;
+  border-top: 1px solid var(--line); opacity: 0; }
+.total.show { animation: fadein .3s both; }
+.total span { font: 700 14px "Chakra Petch"; letter-spacing: .3em; color: var(--line); }
+.total b { font: 700 38px/1.1 "Chakra Petch"; color: var(--amber); font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 16px rgba(255,181,71,.45); }
+
+/* ---------- 地図 ---------- */
+.map-wrap { position: relative; flex: 1; min-height: 0; }
+.map-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pilot { position: absolute; left: 10px; top: 8px; font: 600 12px "Share Tech Mono"; letter-spacing: .12em;
+  color: var(--muted); line-height: 1.6; }
+.pilot b { color: var(--amber); font-weight: 400; }
+
+/* ---------- 撃破記録 ---------- */
+.log { list-style: none; flex: 1; min-height: 0; overflow: hidden; font: 14px "Share Tech Mono"; }
+.log li { display: grid; grid-template-columns: 52px 42px 1fr 70px; align-items: center; gap: 8px;
+  padding: 3px 4px; border-bottom: 1px solid rgba(47,214,200,.07); animation: logIn .25s both; }
+.log li .lt { color: var(--muted); }
+.log li .ty { font-size: 11px; text-align: center; border: 1px solid currentColor; padding: 0 2px; }
+.ty.air { color: #7fc8ff; } .ty.ground { color: var(--good); } .ty.naval { color: #c79bff; }
+.log li .nm { font-family: "Noto Sans JP"; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log li .pt { text-align: right; color: var(--amber); }
+.log li.primary .nm::before { content: "◆ "; color: var(--amber); }
+.log li.escaped { color: var(--red); }
+.log li.escaped .pt { color: var(--red); }
+@keyframes logIn { from { opacity: 0; background: rgba(47,214,200,.25); } to { opacity: 1; background: transparent; } }
+
+/* ---------- 評価 ---------- */
+.rank-body { display: flex; align-items: center; justify-content: center; gap: 44px; height: calc(100% - 32px); }
+.rank-box { --rk: var(--muted); position: relative; width: 128px; height: 128px; display: grid; place-items: center; }
+.rank-box::before { content: ""; position: absolute; inset: 14px; border: 2px solid var(--rk); transform: rotate(45deg);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--rk) 40%, transparent), inset 0 0 22px color-mix(in srgb, var(--rk) 25%, transparent);
+  opacity: .25; transition: opacity .3s; }
+.rank-box.show::before { opacity: 1; }
+.rank-letter { position: relative; font: 700 104px/1 "Chakra Petch"; color: var(--rk); opacity: 0;
+  text-shadow: 0 0 30px var(--rk); }
+.rank-box.show .rank-letter { animation: stamp .45s cubic-bezier(.3,1.6,.5,1) both; }
+.rk-S { --rk: #ffc94d; } .rk-A { --rk: #2fd6c8; } .rk-B { --rk: #7dffa8; }
+.rk-C { --rk: #a9b8c4; } .rk-D { --rk: #7c8a96; } .rk-none { --rk: var(--red); }
+.rank-note { max-width: 300px; opacity: 0; }
+.rank-note.show { animation: fadein .5s .2s both; }
+.rank-note .lbl { font: 600 12px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-bottom: 6px; }
+.rank-note p { font-size: 17px; line-height: 1.6; }
+@keyframes stamp { from { transform: scale(2.8); opacity: 0; filter: blur(8px); }
+  to { transform: scale(1); opacity: 1; filter: none; } }
+.shake { animation: shake .35s both; }
+@keyframes shake { 0%,100% { transform: none; } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px,-2px); }
+  60% { transform: translate(-2px, 1px); } 80% { transform: translate(2px, 0); } }
+
+/* ---------- 報酬 ---------- */
+.credits { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 0 6px; }
+.credits span { font: 600 12px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); }
+.credits b { font: 700 32px "Chakra Petch"; color: var(--good); font-variant-numeric: tabular-nums; }
+.credits b small { font-size: 14px; color: var(--muted); }
+.medals { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.medals li { display: flex; align-items: center; gap: 10px; animation: pop .35s cubic-bezier(.3,1.6,.5,1) both; }
+.medals li .rib { width: 16px; height: 22px; flex: none;
+  background: linear-gradient(90deg, var(--amber) 0 30%, #d0463c 30% 70%, var(--amber) 70%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+.medals li b { font-size: 14px; }
+.medals li small { font-size: 11px; color: var(--muted); margin-left: auto; }
+.medals li.none { color: var(--muted); font-size: 13px; }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+
+/* ---------- フッター ---------- */
+.ftr { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+  font: 600 13px "Chakra Petch"; letter-spacing: .25em; color: var(--muted); border-top: 1px solid var(--line-dim); }
+.prompt { color: var(--muted); }
+.on-done .prompt { color: var(--text); animation: blink 1.4s infinite; }
+@keyframes blink { 0%, 60% { opacity: 1; } 80% { opacity: .2; } 100% { opacity: 1; } }
+
+/* スキップ時はアニメーションを一瞬で終わらせる */
+.stage.fast *:not(.prompt), .stage.fast *::before, .stage.fast *::after {
+  animation-duration: 1ms !important; animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important; transition-delay: 0s !important; }
+
+/* ---------- スタート画面 ---------- */
+.start { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; cursor: pointer;
+  background: rgba(3,7,12,.85); }
+.start div { text-align: center; font: 600 20px "Chakra Petch"; letter-spacing: .4em; color: var(--line); }
+.start small { display: block; margin-top: 12px; font: 13px "Noto Sans JP"; letter-spacing: .2em; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: 8%; transform: translateX(-50%); z-index: 55; padding: 10px 22px;
+  border: 1px solid var(--line); background: rgba(5,15,22,.92); font-size: 14px; animation: fadein .3s both; }
+
+/* ---------- ゲーム ---------- */
+#game, #hud { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { pointer-events: none; }
+.brief { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(3,7,12,.78); cursor: pointer; }
+.brief .box { position: relative; width: min(760px, calc(100vw - 32px)); padding: 28px 34px;
+  background: var(--panel); border: 1px solid var(--line-dim); animation: fadein .4s both; }
+.brief .box::before, .brief .box::after { content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--line); }
+.brief .box::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.brief .box::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.b-op { font: 600 12px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); }
+.brief h1 { font-size: 34px; letter-spacing: .08em; margin: 6px 0 18px; }
+.brief h1 small { font: 400 14px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-left: 14px; }
+.brief h4 { font: 600 12px "Chakra Petch"; letter-spacing: .3em; color: var(--line); border-bottom: 1px solid var(--line-dim);
+  padding-bottom: 4px; margin: 14px 0 8px; }
+.obj { list-style: none; line-height: 1.9; font-size: 16px; }
+.obj b { color: var(--amber); }
+.obj .sub { font-size: 13px; color: var(--muted); }
+.keys { border-collapse: collapse; font-size: 13px; width: 100%; }
+.keys td { padding: 4px 8px 4px 0; }
+.keys td:nth-child(odd) { font-family: "Share Tech Mono", monospace; color: var(--line); white-space: nowrap; }
+.keys td:nth-child(2) { white-space: nowrap; }
+.brief .go { margin-top: 22px; text-align: center; font: 600 16px "Chakra Petch"; letter-spacing: .3em; color: var(--text);
+  animation: blink 1.4s infinite; }
+
+/* ---------- ミッション選択・ブリーフィング・出撃準備 ---------- */
+.screen { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; overflow: auto;
+  background: radial-gradient(ellipse at 50% 35%, #0b1c2a 0%, #050a11 75%); }
+.screen h1 { font-size: 32px; letter-spacing: .08em; margin: 6px 0 16px; }
+.screen h1 small { font: 400 14px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-left: 14px; }
+.screen h4 { font: 600 12px "Chakra Petch"; letter-spacing: .3em; color: var(--line); border-bottom: 1px solid var(--line-dim);
+  padding-bottom: 4px; margin: 14px 0 10px; }
+.screen h4 small { font: 400 11px "Noto Sans JP"; letter-spacing: .1em; color: var(--muted); margin-left: 10px; }
+.screen header { display: flex; justify-content: space-between; align-items: center; }
+.screen .tag { padding: 3px 12px; border: 1px solid var(--line); color: var(--line); font: 600 13px "Chakra Petch"; letter-spacing: .3em; }
+.screen .go { font: 600 14px "Chakra Petch", "Noto Sans JP"; letter-spacing: .2em; color: var(--text); animation: blink 1.4s infinite; }
+.menu-box, .bf, .lo { position: relative; width: min(1100px, 100%); background: var(--panel); border: 1px solid var(--line-dim);
+  padding: 26px 32px; animation: fadein .35s both; }
+.menu-box::before, .bf::before, .lo::before, .menu-box::after, .bf::after, .lo::after {
+  content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--line); }
+.menu-box::before, .bf::before, .lo::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.menu-box::after, .bf::after, .lo::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+
+.missions { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.missions li { display: grid; grid-template-columns: 130px 1fr 120px 90px; grid-template-rows: auto auto; gap: 2px 16px; align-items: baseline;
+  padding: 14px 18px; border: 1px solid var(--line-dim); cursor: pointer; transition: background .15s, border-color .15s; }
+.missions li:hover, .missions li.sel { background: rgba(47,214,200,.1); border-color: var(--line); }
+.missions li.sel { box-shadow: inset 3px 0 0 var(--line); }
+.missions .mno { font: 700 15px "Chakra Petch"; letter-spacing: .15em; color: var(--line); grid-row: 1 / 3; align-self: center; }
+.missions .mn { font-size: 20px; font-weight: 700; }
+.missions .mn small { font: 400 11px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-left: 10px; }
+.missions .ms { grid-column: 2; grid-row: 2; font-size: 13px; color: var(--muted); }
+.missions .mt { grid-column: 3; grid-row: 1 / 3; align-self: center; font-size: 12px; color: var(--muted); }
+.missions .mb { grid-column: 4; grid-row: 1 / 3; align-self: center; text-align: right; font: 600 12px "Chakra Petch"; letter-spacing: .1em; color: var(--muted); }
+.missions .mb b { font-size: 26px; color: var(--amber); }
+
+.bf { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.bf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.55fr 1fr; gap: 26px; }
+.bf-left { display: flex; flex-direction: column; min-width: 0; }
+.bf-map { position: relative; border: 1px solid var(--line-dim); background: rgba(5,12,19,.6); aspect-ratio: 43 / 20; width: 100%; flex: none; }
+.bf-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bf-side { display: flex; flex-direction: column; min-height: 0; max-height: 520px; }
+.bf-side h4:first-child { margin-top: 0; }
+.lines { list-style: none; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.lines li { font-size: 15px; line-height: 1.7; color: rgba(216,243,239,.25); padding: 6px 10px; border-left: 2px solid transparent; transition: color .3s, border-color .3s; }
+.lines li.past { color: rgba(216,243,239,.6); }
+.lines li.on { color: var(--text); border-left-color: var(--line); background: rgba(47,214,200,.07); }
+.bf footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font: 600 13px "Chakra Petch", "Noto Sans JP"; letter-spacing: .12em; color: var(--muted); }
+.bf footer b { color: var(--text); }
+
+.lo section { margin-bottom: 6px; }
+.opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+.opts.wide { grid-template-columns: repeat(2, 1fr); }
+.opt { all: unset; box-sizing: border-box; cursor: pointer; padding: 12px 14px; border: 1px solid var(--line-dim); display: flex; flex-direction: column; gap: 4px;
+  transition: background .15s, border-color .15s; }
+.opt b { font: 700 15px "Chakra Petch", "Noto Sans JP"; letter-spacing: .05em; }
+.opt small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.opt:hover { background: rgba(47,214,200,.07); }
+.opt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.opt.sel { border-color: var(--line); background: rgba(47,214,200,.14); box-shadow: inset 3px 0 0 var(--line); }
+.opt:disabled { opacity: .3; cursor: default; }
+.lo .note { font-size: 12px; color: var(--muted); }
+.lo footer { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 12px; flex-wrap: wrap; }
+.lo .btns { display: flex; gap: 10px; }
+.lo button.sortie, .lo button.back { font: 700 15px "Chakra Petch", "Noto Sans JP"; letter-spacing: .25em; padding: 10px 26px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--text); }
+.lo button.sortie { background: var(--line); color: #04121f; }
+.lo button.back { font-size: 12px; letter-spacing: .1em; border-color: var(--line-dim); color: var(--muted); }
+
+@media (max-width: 760px) {
+  .missions li { grid-template-columns: 1fr; }
+  .missions .mno, .missions .ms, .missions .mt, .missions .mb { grid-column: 1; grid-row: auto; text-align: left; }
+  .bf-body { grid-template-columns: 1fr; }
+  .opts, .opts.wide { grid-template-columns: 1fr; }
+}
+.log li .nm em.by { font-style: normal; font-size: 10px; color: var(--good); border: 1px solid currentColor; padding: 0 4px; margin-left: 6px; }
+.menu-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.menu-foot .quality { font: 700 14px "Chakra Petch", "Noto Sans JP"; letter-spacing: .15em; padding: 8px 16px; cursor: pointer;
+  border: 1px solid var(--line-dim); background: transparent; color: var(--text); }
+.menu-foot .quality:hover { border-color: var(--line); }
+.menu-foot .quality small { font: 400 11px "Noto Sans JP"; letter-spacing: .05em; color: var(--muted); margin-left: 10px; }
+
+/* ---------- タッチ操作（スマホ） ---------- */
+#touch { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  font: 700 13px "Chakra Petch", "Noto Sans JP", sans-serif; letter-spacing: .08em; }
+#touch.play, #touch.pause, #touch.ending { display: block; }
+#touch > * { display: none; }
+#touch button { all: unset; box-sizing: border-box; position: absolute; display: grid; place-items: center; text-align: center;
+  color: rgba(216,243,239,.9); background: rgba(9,22,33,.38); border: 1.5px solid rgba(47,214,200,.55); border-radius: 50%;
+  pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#touch button.on { background: rgba(47,214,200,.4); border-color: #fff; color: #fff; }
+#touch.play .t-zone, #touch.play .t-top, #touch.play .t-btns { display: block; }
+#touch.pause .t-pause, #touch.pause .t-top { display: block; }
+#touch.portrait .t-rotate { display: grid; }
+#touch.portrait .t-zone, #touch.portrait .t-btns, #touch.portrait .t-pause, #touch.portrait .t-top { display: none; }
+
+/* 左：スティック（指を置いた所が中心） */
+.t-zone { position: absolute; left: 0; top: 64px; bottom: 0; width: 46%; pointer-events: auto; touch-action: none; }
+.t-base { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+  border: 1.5px solid rgba(47,214,200,.4); background: rgba(9,22,33,.25); }
+.t-base.on { border-color: rgba(47,214,200,.8); }
+.t-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
+  background: rgba(47,214,200,.35); border: 1.5px solid rgba(216,243,239,.8); }
+
+/* 右下：ボタン */
+.t-btns { position: absolute; right: 0; bottom: 0; width: 300px; height: 260px; }
+#touch .t-gun  { right: calc(18px + env(safe-area-inset-right)); bottom: 96px; width: 86px; height: 86px; font-size: 15px; }
+#touch .t-msl  { right: calc(114px + env(safe-area-inset-right)); bottom: 26px; width: 78px; height: 78px; font-size: 15px; border-color: rgba(255,181,71,.8); }
+#touch .t-wpn  { right: calc(24px + env(safe-area-inset-right)); bottom: 20px; width: 62px; height: 62px; }
+#touch:not(.sp) .t-wpn { display: none; }
+#touch:not(.wing) .t-wing { display: none; }
+#touch .t-roll { right: calc(206px + env(safe-area-inset-right)); bottom: 30px; width: 60px; height: 60px; }
+#touch .t-acc, #touch .t-brk { bottom: 196px; width: 72px; height: 40px; border-radius: 20px; font-size: 12px; }
+#touch .t-acc { right: calc(18px + env(safe-area-inset-right)); }
+#touch .t-brk { right: calc(98px + env(safe-area-inset-right)); }
+
+/* 上：一時停止と視点 */
+#touch .t-top button { top: 10px; width: 46px; height: 46px; font-size: 12px; }
+#touch .t-top button:first-child { left: 50%; margin-left: -160px; }
+#touch .t-top button:nth-child(2) { left: 50%; margin-left: 114px; font-size: 10px; }
+#touch .t-top button:nth-child(3) { left: 50%; margin-left: 168px; font-size: 10px; } /* WING（僚機への指示） */
+
+/* 一時停止中 */
+.t-pause { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); }
+#touch .t-pause button { position: static; display: inline-grid; margin: 0 8px; width: auto; height: auto; padding: 12px 22px;
+  border-radius: 0; font-size: 15px; background: rgba(9,22,33,.7); }
+
+/* 縦向きのとき */
+.t-rotate { position: absolute; inset: 0; place-items: center; align-content: center; justify-content: center; text-align: center; gap: 8px; background: rgba(3,7,12,.92);
+  font-size: 20px; color: var(--line); pointer-events: auto; }
+.t-rotate small { display: block; font-size: 12px; letter-spacing: .3em; color: var(--muted); text-align: center; }
+
+/* ---------- ブリーフィングのボタン ---------- */
+.bf footer { flex-wrap: wrap; gap: 8px 16px; }
+.bf-btns { display: flex; gap: 8px; margin-left: auto; }
+.bf-btns button { font: 600 13px "Chakra Petch", "Noto Sans JP"; letter-spacing: .1em; padding: 8px 14px; cursor: pointer;
+  border: 1px solid var(--line-dim); background: transparent; color: var(--muted); }
+.bf-btns button:hover { border-color: var(--line); color: var(--text); }
+.bf-btns button.pri { border-color: var(--line); color: var(--text); background: rgba(47,214,200,.12); }
+.bf-btns button b { color: var(--text); }
+body.touch .bf-hint { display: none; }
+body.touch .screen button, body.touch .missions li { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* ---------- 背の低い画面（スマホの横向きなど） ---------- */
+@media (max-height: 560px) {
+  .screen { padding: 8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left)); place-items: start center; }
+  .menu-box, .bf, .lo { padding: 12px 18px; }
+  .screen h1 { font-size: 21px; margin: 2px 0 8px; }
+  .screen h1 small { font-size: 11px; }
+  .screen h4 { margin: 8px 0 6px; }
+  .screen .tag { font-size: 11px; padding: 2px 8px; }
+  .b-op { font-size: 10px; }
+  .missions { gap: 6px; margin-bottom: 10px; }
+  .missions li { padding: 8px 12px; grid-template-columns: 100px 1fr 96px 70px; }
+  .missions .mn { font-size: 16px; }
+  .missions .ms { font-size: 12px; }
+  .missions .mb b { font-size: 20px; }
+  .bf { height: calc(100dvh - 16px); max-height: none; }
+  .bf-body { gap: 16px; grid-template-columns: 1.4fr 1fr; }
+  .bf-left { min-height: 0; justify-content: center; }
+  .bf-left { container-type: size; align-items: center; }
+  .bf-map { width: min(100%, 100cqh * 43 / 20); height: auto; }
+  .bf-left h4, .bf-left .obj { display: none; } /* 作戦目標は台詞と出撃直後に出るので省く */
+  .bf-side { max-height: none; }
+  .lines li { font-size: 13px; line-height: 1.55; padding: 4px 8px; }
+  .bf footer { margin-top: 8px; }
+  .bf-btns button { padding: 7px 12px; }
+  .opts { gap: 6px; margin-bottom: 6px; }
+  .opt { padding: 7px 10px; gap: 2px; }
+  .opt b { font-size: 13px; }
+  .opt small { font-size: 11px; line-height: 1.35; }
+  .lo .note { font-size: 11px; }
+  .lo footer { margin-top: 8px; }
+}
+/* 出撃・次へのボタンの段は、スクロールしても画面の下に残す */
+@media (max-height: 560px), (max-width: 760px) {
+  .lo footer, .bf footer { position: sticky; bottom: -12px; z-index: 2; margin: 8px -18px -12px; padding: 8px 18px 10px;
+    background: linear-gradient(rgba(7,17,26,.6), rgba(7,17,26,.98) 35%); }
+}
+/* 狭い画面（スマホの縦向きなど） */
+@media (max-width: 760px) {
+  .screen { place-items: start center; padding: 10px; }
+  .menu-box, .bf, .lo { padding: 16px; }
+  .bf { max-height: none; height: auto; }
+  .bf-side { max-height: 40vh; }
+  .bf-map { width: 100%; height: auto; }
+  .bf-btns { margin-left: 0; flex-wrap: wrap; }
+}
+
+/* ---------- リザルト画面：小さい画面ではパネルを縦に並べてスクロール ---------- */
+.stage.compact { left: 0; top: 0; width: 100%; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); grid-template-rows: none; grid-auto-rows: max-content; align-content: start; gap: 10px;
+  padding: 12px calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
+.stage.compact > * { grid-column: auto; grid-row: auto; }
+.stage.compact .bg-grid { position: fixed; }
+.stage.compact .hdr, .stage.compact .banner, .stage.compact .p-map, .stage.compact .ftr { grid-column: 1 / -1; }
+.stage.compact .hdr, .stage.compact .banner { order: -2; }
+.stage.compact .p-map { order: -1; height: min(62vw, 74vh); }
+.stage.compact .hdr { flex-wrap: wrap; gap: 4px 12px; padding-bottom: 6px; }
+.stage.compact .hdr-l { flex-wrap: wrap; gap: 4px 12px; }
+.stage.compact .mno { font-size: 16px; }
+.stage.compact .mname { font-size: 18px; }
+.stage.compact .hdr-r { font-size: 11px; gap: 10px; }
+.stage.compact .banner { padding: 14px 0; }
+.stage.compact .banner-band { inset: 4px 0; }
+.stage.compact .banner-text { font-size: clamp(24px, 5vw, 40px); }
+.stage.compact .banner-sub { font-size: 11px; letter-spacing: .2em; text-align: center; }
+.stage.compact .log { overflow: visible; }
+.stage.compact .rank-body { height: auto; padding: 8px 0; gap: 24px; }
+.stage.compact .ftr { position: sticky; bottom: 0; z-index: 3; padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(5,10,17,.7), rgba(5,10,17,.97) 40%); font-size: 11px; flex-wrap: wrap; gap: 4px 12px; }
+
+/* ---------- 小窓（操作説明・設定）と一時停止メニュー ---------- */
+.modal, .pause-menu { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; overflow: auto;
+  background: rgba(3,7,12,.72); animation: fadein .2s both; }
+.pause-menu { z-index: 45; background: rgba(3,7,12,.35); }
+.modal-box, .pm-box { position: relative; width: min(640px, 100%); max-height: calc((100dvh - 32px) / var(--ui-scale, 1)); overflow: auto; padding: 22px 26px;
+  background: rgba(7,17,26,.96); border: 1px solid var(--line-dim); }
+.modal-box::before, .pm-box::before { content: ""; position: absolute; top: -1px; left: -1px; width: 16px; height: 16px; border: 2px solid var(--line); border-right: 0; border-bottom: 0; }
+.modal h2, .pm-box h2 { font-size: 22px; letter-spacing: .08em; margin-bottom: 12px; }
+.modal h2 small { font: 400 12px "Chakra Petch"; letter-spacing: .3em; color: var(--muted); margin-left: 12px; }
+.modal h4 { font: 600 12px "Chakra Petch", "Noto Sans JP"; letter-spacing: .3em; color: var(--line); border-bottom: 1px solid var(--line-dim); padding-bottom: 4px; margin: 14px 0 8px; }
+.modal .keys td { padding: 5px 14px 5px 0; vertical-align: top; }
+.modal .keys td:nth-child(2) { white-space: normal; }
+.tips { padding-left: 1.2em; font-size: 13px; line-height: 1.8; color: var(--text); }
+.modal-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.modal button, .pm-box button, .ftr .act { font: 700 14px "Chakra Petch", "Noto Sans JP"; letter-spacing: .12em; padding: 10px 20px; cursor: pointer;
+  border: 1px solid var(--line-dim); background: transparent; color: var(--text); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.modal button:hover, .pm-box button:hover, .ftr .act:hover { border-color: var(--line); }
+.modal button.pri, .pm-box button.pri, .ftr .act.pri { background: var(--line); border-color: var(--line); color: #04121f; }
+.modal button small, .pm-box button small, .ftr .act small { font: 400 10px "Share Tech Mono"; margin-left: 8px; opacity: .65; }
+.pm-box button.sel { outline: 2px solid var(--line); outline-offset: 2px; }
+.pm-box { width: min(340px, 100%); display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.pm-box h2 { font: 700 34px "Chakra Petch"; letter-spacing: .3em; margin-bottom: 8px; }
+.ftr .acts { display: flex; gap: 8px; margin-left: auto; margin-right: 16px; }
+.ftr .act { font-size: 12px; padding: 7px 14px; }
+.menu-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.menu-foot .train-btn, .menu-foot .hangar-btn, .menu-foot .rec-btn, .menu-foot .help-btn, .menu-foot .settings-btn { font: 700 14px "Chakra Petch", "Noto Sans JP"; letter-spacing: .15em; padding: 8px 16px; cursor: pointer;
+  border: 1px solid var(--line-dim); background: transparent; color: var(--text); }
+.menu-foot .train-btn small, .menu-foot .help-btn small, .menu-foot .settings-btn small { font: 400 10px "Share Tech Mono"; margin-left: 8px; color: var(--muted); }
+.menu-foot .train-btn.new { border-color: var(--line); color: var(--line); animation: trainPulse 1.6s ease-in-out infinite; } /* まだ練習していない人に目立たせる */
+@keyframes trainPulse { 50% { box-shadow: 0 0 0 3px rgba(79,179,255,.25); } }
+/* 格納庫 */
+.hg-cr { font-size: 14px; margin-bottom: 8px; } .hg-cr b { font: 700 22px "Chakra Petch"; color: var(--good); margin: 0 4px; } .hg-cr small { display: block; color: var(--muted); font-size: 11px; }
+.hg-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.hg-item { display: grid; grid-template-columns: minmax(150px, 1.2fr) 150px 150px; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line-dim); }
+.hg-item.on { border-color: var(--line); background: rgba(47,214,200,.06); }
+.hg-name b { display: block; font: 700 14px "Chakra Petch", "Noto Sans JP"; } .hg-name small { color: var(--muted); font-size: 11px; }
+.hg-stats { display: flex; flex-direction: column; gap: 3px; }
+.hg-stat { display: grid; grid-template-columns: 52px 1fr; align-items: center; font-size: 10px; color: var(--muted); }
+.hg-stat i { font-style: normal; } .hg-stat b { display: block; height: 4px; background: var(--line); }
+.hg-lv { color: var(--amber); letter-spacing: .2em; }
+.modal .hg-item button { padding: 7px 12px; font-size: 12px; letter-spacing: .04em; } .modal .hg-item button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 560px) { .hg-item { grid-template-columns: 1fr auto; } .hg-stats { grid-column: 1 / -1; grid-row: 2; } }
+/* 記録（過去のリザルト） */
+.rp-note { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.replays { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 50dvh; overflow: auto; }
+.modal .replays button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left; letter-spacing: .04em; padding: 10px 14px; }
+.replays .rp-m { font-weight: 700; }
+.replays .rp-r { font: 700 14px "Chakra Petch"; text-align: right; }
+.replays .rp-r.ok { color: var(--amber); } .replays .rp-r.ng { color: var(--red); }
+.replays .rp-d { grid-column: 1 / -1; font: 400 11px "Share Tech Mono"; color: var(--muted); }
+/* 設定画面 */
+.set-note { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.keymap .set-row { padding: 3px 0; }
+.modal .kb { min-width: 120px; }
+.set-row { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr; align-items: center; gap: 6px 14px; padding: 6px 0; font-size: 14px; }
+.set-row .rng { display: flex; align-items: center; gap: 10px; }
+.set-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--line); }
+.set-row b { display: inline-block; width: 50px; text-align: right; font: 600 13px "Chakra Petch"; color: var(--amber); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.modal .seg button { padding: 6px 12px; font-size: 12px; letter-spacing: .05em; }
+.modal .seg button.on { border-color: var(--line); background: rgba(47,214,200,.18); }
+@media (max-width: 560px) { .set-row { grid-template-columns: 1fr; } }
+/* ミッション選択：種類・時間帯・ベスト記録 */
+.missions li { grid-template-columns: 130px 1fr 150px 150px; }
+.missions .mt em { font-style: normal; display: inline-block; font-size: 11px; padding: 0 6px; margin: 0 4px 4px 0; border: 1px solid currentColor; }
+.missions .mt .kind { color: var(--line); }
+.tod-dawn { color: #e7a6a0; } .tod-day { color: #8fc6f0; } .tod-dusk { color: #ffb070; } .tod-night { color: #a7b4ff; }
+.missions .mb small { font-size: 10px; margin-left: 6px; color: var(--muted); }
+.missions .mb .bs { display: block; font-size: 11px; color: var(--muted); letter-spacing: .05em; }
+.missions .clr { font-style: normal; color: var(--good); margin-right: 8px; }
+@media (max-height: 560px) { .missions li { grid-template-columns: 100px 1fr 120px 120px; } }
+
+/* ---------- ミッション選択の世界地図 ---------- */
+.menu-map { position: relative; width: 100%; aspect-ratio: 2.6 / 1; max-height: 300px; margin-bottom: 14px; border: 1px solid var(--line-dim); }
+.menu-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.mm-place { position: absolute; left: 10px; bottom: 8px; font: 600 12px "Chakra Petch", "Noto Sans JP"; letter-spacing: .1em; color: var(--amber);
+  text-shadow: 0 0 4px #000; pointer-events: none; }
+@media (max-height: 560px) { .menu-map { max-height: 150px; margin-bottom: 8px; } }
+/* 自己ベストの更新 */
+.new-rec { display: inline-block; font: 700 11px "Chakra Petch", "Noto Sans JP"; font-style: normal; letter-spacing: .2em; color: #04121f;
+  background: var(--amber); padding: 2px 8px; margin-top: 6px; animation: pop .35s cubic-bezier(.3,1.6,.5,1) both, blink 1.4s 0.4s infinite; }
+.total .new-rec { margin: 0 0 0 10px; vertical-align: middle; letter-spacing: .15em; }
+/* キャンペーン */
+.mode-tabs { display: flex; gap: 8px; margin: -4px 0 12px; }
+.mode-tabs button { font: 700 13px "Chakra Petch", "Noto Sans JP"; letter-spacing: .12em; padding: 7px 16px; cursor: pointer;
+  border: 1px solid var(--line-dim); background: transparent; color: var(--muted); }
+.mode-tabs button.on { border-color: var(--line); color: var(--text); background: rgba(47,214,200,.14); }
+.mode-tabs button small { font: 400 11px "Share Tech Mono"; margin-left: 8px; color: var(--amber); }
+.missions li.locked { opacity: .38; cursor: not-allowed; }
+.missions li.locked .mb { font: 700 13px "Chakra Petch"; letter-spacing: .2em; }
+.modal .story { font-size: 16px; line-height: 1.9; }
+.modal .story-next { margin-top: 14px; font: 600 13px "Chakra Petch", "Noto Sans JP"; letter-spacing: .08em; color: var(--amber); }

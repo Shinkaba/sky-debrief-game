@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#14304f"/><stop offset="1" stop-color="#050a11"/>
+    </radialGradient>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4fb3ff" stop-opacity="0"/><stop offset="1" stop-color="#4fb3ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- 飛んだ経路（リボン） -->
+  <path d="M60 430 C 150 420, 170 300, 250 300 S 330 230, 300 190" fill="none" stroke="url(#trail)" stroke-width="14" stroke-linecap="round"/>
+  <!-- 機体（デルタ翼） -->
+  <g transform="translate(318 168) rotate(40)">
+    <path d="M0 -92 L14 -40 L16 -8 L78 34 L78 50 L16 34 L12 60 L34 78 L34 90 L0 82 L-34 90 L-34 78 L-12 60 L-16 34 L-78 50 L-78 34 L-16 -8 L-14 -40 Z" fill="#e6f2ff"/>
+    <path d="M0 -70 L6 -40 L-6 -40 Z" fill="#4fb3ff"/>
+  </g>
+  <!-- 照準の枠 -->
+  <g fill="none" stroke="#59e0a0" stroke-width="10" stroke-linecap="square">
+    <path d="M40 40 h70 M40 40 v70"/><path d="M472 40 h-70 M472 40 v70"/>
+    <path d="M40 472 h70 M40 472 v-70"/><path d="M472 472 h-70 M472 472 v-70"/>
+  </g>
+</svg>

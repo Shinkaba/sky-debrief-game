@@ -27,7 +27,7 @@
   //   表示：touch  time=dawn|day|dusk|night  quality=low  instant  nozoom  bestdemo  unlockall  ang=向き
   //   場面：incloud=着氷  instorm  viewstorm  escfast（輸送機と船団を 6 倍速）
   const Q = new URLSearchParams(location.search);
-  const DBG = { test: Q.get("test"), sim: Math.max(1, Math.min(600, +(Q.get("sim") || 1))), fire: Q.has("fire"), circle: Q.has("circle"),
+  const DBG = { test: Q.get("test"), sim: Math.max(1, Math.min(Q.has("bot") ? 30000 : 600, +(Q.get("sim") || 1))), fire: Q.has("fire"), circle: Q.has("circle"),
     touch: Q.has("touch"), time: Q.get("time"), escfast: Q.has("escfast") ? 6 : 1, bestdemo: Q.has("bestdemo"), instant: Q.has("instant"), shot: Q.has("shot") };
 
   const W = W3.W, H = W3.H, AS = W3.ALT_S;
@@ -84,7 +84,7 @@
   const CONTRAIL_ALT = 4000; // これより高いと飛行機雲を引く
   const ALT_START = 1500;   // 出撃時の高度
   const GUN_BAND = 250;     // 機銃が当たる高度差（空中の敵）
-  const STRAFE_ALT = 1500;  // この高度以下なら地上・海上の目標に機銃が当たる
+  const STRAFE_ALT = 1500;  // 地面からこの高さ以下なら地上・海上の目標に機銃が当たる（対地高度）
   const CLIMB = 320;        // 上昇・下降の速さ（m/秒）
   const OUT_LIMIT = 5;      // 作戦空域の外にいられる秒数。超えると失敗
   const PATH_DT = 0.5;      // 飛行記録の間隔（秒）
@@ -430,15 +430,18 @@
     const LO = M.training ? { ...LOAD, wingmen: 0, special: "4aam" } : LOAD;
     const sp = SPECIALS[LO.special], hg = hangar();
     const PS = M.training ? planeStats("vermilion") : planeStats(AIRCRAFT[Q.get("plane")] ? Q.get("plane") : hg.plane, hg.ups); // 確認用：?plane=swift などで機体を決める // 機体と強化の倍率（練習飛行は標準機）
+    // 出撃の高さ：startAlt を基本に、出撃地点から前方 1.5 km の地面より 250 m 以上は上にする（山の中から始まらないように）
+    let startZ = M.startAlt || ALT_START;
+    for (let d = -200; d <= 1500; d += 100) startZ = Math.max(startZ, groundAt(M.base.x * W + Math.cos(M.startAng) * d, M.base.y * H + Math.sin(M.startAng) * d) + 250);
     const p = { name: PLAYER.callsign, x: M.base.x * W, y: M.base.y * H, ang: M.startAng, spd: 280, hp: 100, alive: true,
-      z: M.startAlt || ALT_START, vz: 0, gunCd: 0, mslCd: 0, missiles: (LO.special === "none" ? 50 : 30) + PS.missiles, special: LO.special, sp: Math.round(sp.count * PS.spCount),
+      z: startZ, vz: 0, gunCd: 0, mslCd: 0, missiles: (LO.special === "none" ? 50 : 30) + PS.missiles, special: LO.special, sp: Math.round(sp.count * PS.spCount),
       plane: PS.name, planeId: PS.id, spdMul: PS.speed, turnMul: PS.turn, armor: PS.armor, mslMul: PS.mslDmg,
       wing: 1, trail: [], bank: 0, rollT: -1, rollDir: 1, rollCd: 0, isPlayer: true };
     const allies = [];
     for (let i = 0; i < LO.wingmen; i++) {
       const side = i === 0 ? 1 : -1;
       allies.push({ name: ALLY_NAMES[i], slot: side, x: p.x - Math.cos(p.ang) * 120 + Math.sin(p.ang) * 90 * side,
-        y: p.y - Math.sin(p.ang) * 120 - Math.cos(p.ang) * 90 * side, z: (M.startAlt || ALT_START) + 60 * side, ang: p.ang, spd: 280, vz: 0, hp: 100,
+        y: p.y - Math.sin(p.ang) * 120 - Math.cos(p.ang) * 90 * side, z: startZ + 60 * side, ang: p.ang, spd: 280, vz: 0, hp: 100,
         alive: true, bank: 0, spinT: -1, spinDir: 1, trail: [], track: [], gunCd: 0, mslCd: 4 + i * 2, tgt: null, retarget: 0 });
     }
     if (M.escort) { // 護衛する輸送機（僚機と同じ一覧に入れて、描画や航跡の処理を共有する）
@@ -688,10 +691,11 @@
       else if (e.primary && mode === "play" && g.enemies.some(o => o.primary && !o.dead)) aw("primary", { cd: 8 });
     }
   }
-  function damageFriend(f, dmg) {
+  function damageFriend(f, dmg, src) {
     if (!f.alive || mode !== "play") return;
     dmg *= DF().dmg; // 難易度
     if (f.isPlayer) dmg /= f.armor || 1; // 機体の装甲
+    if (f.isPlayer && SIM > 1) { g.dmgBy = g.dmgBy || {}; g.dmgBy[src] = Math.round((g.dmgBy[src] || 0) + dmg); } // 確認用：何で傷ついたか
     f.hp -= dmg;
     if (f.isPlayer) { g.hurt = 0.25; g.shake = Math.max(g.shake, 4); S.hurt(); buzz(35); }
     if (f.hp <= 0) {
@@ -710,7 +714,7 @@
     const endLine = { "BASE DEFENDED": "defended", "ALL PRIMARY TARGETS DESTROYED": "success", "TRANSPORT ARRIVED": "escortOk", "PILOT RESCUED": "rescueOk", "SHOT DOWN": "shotDown", "CRASHED": "crashed" }[reason];
     if (endLine) aw(endLine, { urgent: true });
     if (SIM > 1) console.log("END", M.id, result, reason, "t=" + g.time.toFixed(1), "hp=" + Math.round(g.p.hp),
-      "killed=" + g.enemies.filter(e => e.dead).map(e => e.name + "(" + e.by + ")").join(","), "allies=" + g.allies.map(a => a.alive ? a.hp : "LOST").join("/"));
+      "killed=" + g.enemies.filter(e => e.dead).map(e => e.name + "(" + e.by + ")").join(","), "allies=" + g.allies.map(a => a.alive ? a.hp : "LOST").join("/"), "dmg=" + Object.entries(g.dmgBy || {}).map(([k, v]) => k + ":" + v).join(","));
     if (result === "success") sfx.rank(); else sfx.fail();
   }
 
@@ -978,18 +982,18 @@
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       for (const e of g.enemies) {
         if (e.dead || Math.hypot(b.x - e.x, b.y - e.y) >= e.r + 3) continue;
-        const reach = e.type === "air" ? Math.abs(b.z - e.z) < GUN_BAND : b.z <= STRAFE_ALT;
+        const reach = e.type === "air" ? Math.abs(b.z - e.z) < GUN_BAND : b.z - renderAlt(e) <= STRAFE_ALT;
         if (reach) { if (b.by === "player") g.hits++; hitSparks(b.x, b.y, e.type === "air" ? e.z : renderAlt(e), Math.atan2(b.vy, b.vx)); damageEnemy(e, 6, b.by); b.life = 0; b.hit = true; break; }
       }
       // 低く飛んで撃った弾（地上を狙える高さ）は、届いた所の海面・地面に当たる
-      if (b.life <= 0 && !b.hit && b.z <= STRAFE_ALT && (g.impN = (g.impN || 0) + 1) % 2 === 0) bulletImpact(b.x, b.y);
+      if (b.life <= 0 && !b.hit && b.z - groundAt(b.x, b.y) <= STRAFE_ALT && (g.impN = (g.impN || 0) + 1) % 2 === 0) bulletImpact(b.x, b.y);
     }
     for (const b of g.eBullets) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       b.vis += (b.z - b.vis) * Math.min(1, dt * 4); // 地上から撃った弾は、狙った高さへ上っていくように見せる
       if (b.vis > b.z - 30 && groundAt(b.x, b.y) > b.z) { b.life = 0; continue; } // 狙った高さまで上がった弾は、山に当たると消える
       for (const f of g.friends) {
-        if (f.alive && Math.hypot(b.x - f.x, b.y - f.y) < 11 && Math.abs(b.z - f.z) < GUN_BAND + 50) { hitSparks(f.x, f.y, f.z, Math.atan2(b.vy, b.vx)); damageFriend(f, b.dmg); b.life = 0; break; }
+        if (f.alive && Math.hypot(b.x - f.x, b.y - f.y) < 11 && Math.abs(b.z - f.z) < GUN_BAND + 50) { hitSparks(f.x, f.y, f.z, Math.atan2(b.vy, b.vx)); damageFriend(f, b.dmg, "gun"); b.life = 0; break; }
       }
     }
     // 高射砲の弾：時間が来たら炸裂して、近くの味方にダメージ
@@ -1000,7 +1004,7 @@
       if (Math.hypot(fl.x - p.x, fl.y - p.y) < 900) spatial(fl.x, fl.y, () => S.flak());
       for (const f of g.friends) {
         const dd = Math.hypot(fl.x - f.x, fl.y - f.y);
-        if (f.alive && dd < 110 && Math.abs(fl.z - f.z) < 260) damageFriend(f, Math.round(9 * (1 - dd / 130)));
+        if (f.alive && dd < 110 && Math.abs(fl.z - f.z) < 260) damageFriend(f, Math.round(9 * (1 - dd / 130)), "flak");
       }
     }
     prune(g.flak, fl => fl.t > 0);
@@ -1048,7 +1052,7 @@
       }
       m.x += Math.cos(m.ang) * m.spd * dt; m.y += Math.sin(m.ang) * m.spd * dt; m.life -= dt;
       m.trail.push([m.x, m.y, m.z, 0, g.clock]);
-      if (f && Math.hypot(m.x - f.x, m.y - f.y) < 13 && Math.abs(m.z - f.z) < 200) { damageFriend(f, 22); m.life = 0; explode(m.x, m.y, m.z, false); }
+      if (f && Math.hypot(m.x - f.x, m.y - f.y) < 13 && Math.abs(m.z - f.z) < 200) { damageFriend(f, 22, "msl"); m.life = 0; explode(m.x, m.y, m.z, false); }
       else if (m.life > 0 && (m.age = (m.age || 0) + dt) > 0.4 && m.z <= groundAt(m.x, m.y)) { m.life = 0; explode(m.x, m.y, groundAt(m.x, m.y), false); } // 山や海面に当たる（撃った直後は、地上の発射台のまわりの斜面に当たらないよう少し待つ）
       if (f && f.isPlayer && Math.hypot(m.x - p.x, m.y - p.y) < 1200) g.alert = true;
     }
@@ -1317,7 +1321,7 @@
       want = 330;
       const da = Math.abs(angDiff(a.ang, Math.atan2(ty - a.y, tx - a.x)));
       a.gunCd -= dt;
-      const reach = e.type === "air" ? Math.abs(a.z - e.z) < GUN_BAND : a.z <= STRAFE_ALT;
+      const reach = e.type === "air" ? Math.abs(a.z - e.z) < GUN_BAND : a.z - renderAlt(e) <= STRAFE_ALT;
       if (d < 520 && da < 0.15 && reach && a.gunCd <= 0) { a.gunCd = 0.12; a.wing = -(a.wing || 1); fireGun(a, false); }
       a.mslCd -= dt;
       if (d < 1000 && da < 0.5 && a.mslCd <= 0 && (e.type !== "air" || Math.abs(a.z - e.z) < 1500)) {
@@ -1433,7 +1437,7 @@
       }
     }
     D.drop.visible = p.alive;
-    const dropCol = p.z - gz < 400 ? 0xff4d5e : p.z <= STRAFE_ALT ? 0x7dffa8 : 0xe9fffb;
+    const dropCol = p.z - gz < 400 ? 0xff4d5e : p.z - gz <= STRAFE_ALT ? 0x7dffa8 : 0xe9fffb;
     if (p.alive) D.drop.update(p.x, p.y, p.z, gz, dropCol);
     D.pRib.set(p.trail, g.clock, p.alive && headOf(p, p.z));
 
@@ -1905,7 +1909,7 @@
       <h4>ゲームパッド</h4><table class="keys">${pad.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
       <h4>こつ</h4><ul class="tips">
         <li>空の敵は「= 同高度」のときに機銃が当たる。高さの差は ▲▼ で出る</li>
-        <li>地上・海上の目標は、高度 ${STRAFE_ALT}m 以下（GND GUN OK）で機銃が届く。ミサイルならどの高さからでも狙える</li>
+        <li>地上・海上の目標は、地面から ${STRAFE_ALT}m 以下（GND GUN OK）で機銃が届く。ミサイルならどの高さからでも狙える</li>
         <li>MISSILE ALERT が出たら、旋回かロールでかわす</li>
         <li>赤い PULL UP は地面が近い合図。作戦空域（点線）の外に ${OUT_LIMIT} 秒いると失敗</li>
       </ul>`;
@@ -2225,6 +2229,10 @@
   const DBG_KILL = Q.has("kill") ? Q.get("kill").split(",") : [];
   const AUTO_CIRCLE = DBG.circle; // 動作確認用：右に旋回し続ける
   const SIM = DBG.sim; // 動作確認用：1 フレームで何回進めるか
+  // 確認用：自動操縦（tests/bot.js。キーやタッチの画面に、人と同じ入力を出す）。&bot=pc / &bot=touch
+  let bot = null;
+  if (Q.has("bot") && document.readyState === "loading") document.write('<script src="tests/bot.js"><\/script>'); // game.js のすぐ後に読む（最初のフレームより前）
+  const botReady = () => bot || (window.SkyBot && (bot = window.SkyBot({ keys, pressed, g: () => g, M: () => M, W: () => W, H: () => H, groundAt, shielded }, Q.get("bot"))));
   function frame(now) {
     // 1 フレームの時間。重い端末で間隔が長くなっても時間が遅れないよう、0.033 秒ずつに分けて進める（最大 0.25 秒ぶん）
     const real = clamp((now - last) / 1000, 0, 0.25); // フレームの時刻が前後してもマイナスにしない
@@ -2255,8 +2263,9 @@
       if (Math.floor(now / 700) !== autoT) { autoT = Math.floor(now / 700); pressed.add("x"); if (g.p.special !== "none" && autoT % 4 === 0) pressed.add("e"); }
     }
     const slow = g && g.kc && g.kc.slow && g.kc.t < 0.7 && !opts.calm ? 0.4 : 1; // 撃墜カメラの間だけ少しスロー
-    const n = SIM > 1 ? SIM : steps;
+    const n = Q.has("bot") && !botReady() ? 0 : SIM > 1 ? SIM : steps; // 自動操縦は読み込めてから動かす
     if (mode === "play" || mode === "ending") for (let i = 0; i < n && (mode === "play" || mode === "ending"); i++) {
+      if (bot && mode === "play" && g) bot.step(SIM > 1 ? 0.033 : dt);
       update(SIM > 1 ? 0.033 : dt * slow);
       pressed.clear(); // 押した瞬間の入力（武器の切り替えなど）は 1 回だけ効かせる
     }
@@ -2282,6 +2291,7 @@
   if (Q.has("m")) menuSel = clamp(+Q.get("m") - 1, 0, MISSIONS.length - 1);
   if (Q.has("wing")) LOAD.wingmen = clamp(+Q.get("wing"), 0, 2);
   if (Q.has("sp") && SPECIALS[Q.get("sp")]) LOAD.special = Q.get("sp");
+  if (Q.has("diff") && DIFFS[Q.get("diff")]) LOAD.difficulty = Q.get("diff"); // 確認用：難易度（easy / normal / hard）
   // 格納庫より前にクリアしたミッションの報酬：最初の 1 回だけ、保存しているベスト得点からクレジットを足す（リザルト画面と同じ計算：成功は得点の 1.5 倍）
   if (!store.get("creditsInit", false)) {
     const best = store.get("best", {}), h = hangar();

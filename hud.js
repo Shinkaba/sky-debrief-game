@@ -62,7 +62,7 @@
         const gz = groundAt(p.x, p.y), b = toScreen(p.x, p.y, gz);
         if (!b.behind) {
           ctx.font = `600 11px ${FONT}`;
-          ctx.fillStyle = p.z - gz < 400 ? HC.red : p.z <= STRAFE_ALT ? "#7dffa8" : "rgba(233,255,251,.85)";
+          ctx.fillStyle = p.z - gz < 400 ? HC.red : p.z - gz <= STRAFE_ALT ? "#7dffa8" : "rgba(233,255,251,.85)";
           ctx.fillText(`${Math.round(p.z / 10) * 10}m`, b.x + 10, b.y + 4);
         }
         // 爆弾の落下地点
@@ -378,8 +378,8 @@
         ctx.beginPath(); ctx.moveTo(x - 6, yOf(a)); ctx.lineTo(x, yOf(a)); ctx.stroke();
         ctx.fillText(`${a / 1000}k`, x - 9, yOf(a) + 3);
       }
-      ctx.fillStyle = "rgba(125,255,168,.12)"; ctx.fillRect(x + 1, yOf(STRAFE_ALT), 8, yOf(0) - yOf(STRAFE_ALT));
       const gz = groundAt(p.x, p.y);
+      ctx.fillStyle = "rgba(125,255,168,.12)"; ctx.fillRect(x + 1, yOf(Math.min(ALT_MAX, gz + STRAFE_ALT)), 8, yOf(0) - yOf(Math.min(ALT_MAX, gz + STRAFE_ALT))); // 機銃が地上に届く高さ（地面から）
       if (gz > 0) { ctx.fillStyle = "rgba(140,170,160,.6)"; ctx.fillRect(x + 1, yOf(gz), 8, yOf(0) - yOf(gz)); }
       if (M.radar && !g.detected) { // レーダーに見つからない高さの上限
         const cy = yOf(Math.min(ALT_MAX, gz + M.radar.ceiling));
@@ -399,7 +399,7 @@
       const vz = Math.round(p.vz / 10) * 10;
       ctx.fillText(`VS ${vz > 0 ? "+" : ""}${vz}`, x - 16, top + h + 18);
       ctx.fillText(`AGL ${Math.round((p.z - gz) / 10) * 10}`, x - 16, top + h + 32);
-      if (p.z <= STRAFE_ALT) { ctx.fillStyle = "#7dffa8"; ctx.fillText("GND GUN OK", x - 16, top + h + 46); }
+      if (p.z - gz <= STRAFE_ALT) { ctx.fillStyle = "#7dffa8"; ctx.fillText("GND GUN OK", x - 16, top + h + 46); }
       if (p.alive && mode === "play" && p.z - gz < 400 && Math.floor(now / 200) % 2 === 0) {
         ctx.textAlign = "center"; ctx.font = `700 26px ${FONT}`; ctx.fillStyle = HC.red;
         ctx.fillText("PULL UP", HW / 2, HH / 2 + 110);

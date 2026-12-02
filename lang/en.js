@@ -129,7 +129,7 @@
     [/^次の作戦：MISSION (\d+)「(.+)」が開いた$/, (m, n, name) => `Next operation unlocked: MISSION ${n} "${L(name)}"`],
     [/^ミッションごとに最近 (\d+) 回ぶんのリザルト画面を見返せます。$/, "Review the last $1 debriefs of each mission."],
     [/^(.+)  更新$/, "$1  updated"],
-    [/^地上・海上の目標は、高度 (\d+)m 以下（GND GUN OK）で機銃が届く。ミサイルならどの高さからでも狙える$/, "Your gun reaches ground and naval targets below $1 m (GND GUN OK). Missiles work from any altitude"],
+    [/^地上・海上の目標は、地面から (\d+)m 以下（GND GUN OK）で機銃が届く。ミサイルならどの高さからでも狙える$/, "Your gun reaches ground and naval targets within $1 m of the ground (GND GUN OK). Missiles work from any altitude"],
     [/^赤い PULL UP は地面が近い合図。作戦空域（点線）の外に (\d+) 秒いると失敗$/, "A red PULL UP means the ground is close. $1 s outside the operation area (dotted line) = failure"],
   ];
 

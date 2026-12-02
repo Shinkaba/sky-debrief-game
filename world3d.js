@@ -850,12 +850,13 @@ float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
     const grp = new T.Group();
     const mats = [], fills = [], spins = []; // 輪郭（目標の色。当たると白く光る）・本体（太陽の光で陰影が付く）・回るアンテナ
     const base = naval ? 0x5a6270 : 0x6a6458, tint = { dark: 0x2a2d33, deck: 0x3b3f46, light: 0xb7b3a6, white: 0xd8dde0, sand: 0x8a7d5a, red: 0x8a3b32, blue: 0x35567a, orange: 0xb0702e, glass: 0x9fd8ff };
+    const num = v => (typeof v === "number" ? v : 0);
     const geoOf = pt => {
       const [k, a, b, c] = pt;
       if (k === "box") return new T.BoxGeometry(a, b, c);
-      if (k === "cyl") return new T.CylinderGeometry(a, b, c, 12).rotateX(pt[7] || 0).rotateZ(pt[8] || 0);
+      if (k === "cyl") return new T.CylinderGeometry(a, b, c, 12).rotateX(num(pt[7])).rotateZ(num(pt[8])); // 回転を書かずに色を書いた部品もある（色の名前は回転にしない）
       if (k === "dome") return new T.SphereGeometry(a, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
-      if (k === "sph") return new T.SphereGeometry(a, 10, 6).scale(pt[5] || 1, pt[6] || 1, pt[7] || 1);
+      if (k === "sph") return new T.SphereGeometry(a, 10, 6).scale(num(pt[5]) || 1, num(pt[6]) || 1, num(pt[7]) || 1);
       if (k === "torus") return new T.TorusGeometry(a, b, 5, 24).rotateX(Math.PI / 2);
       if (k === "wheel") return new T.CylinderGeometry(a, a, b, 12).rotateX(Math.PI / 2);
       if (k === "dish") return new T.SphereGeometry(a, 16, 6, 0, Math.PI * 2, 0, 0.75).scale(1, 0.55, 1).rotateZ(Math.PI / 2 + 0.35); // 横を向いたお椀（少し上向き）
@@ -872,7 +873,7 @@ float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
       const pos = k === "dish" || k === "dome" || k === "sph" ? pt.slice(2, 5) : k === "torus" || k === "wheel" ? pt.slice(3, 6) : pt.slice(4, 7);
       const tone = typeof pt[pt.length - 1] === "string" && pt.length > 4 && tint[pt[pt.length - 1]];
       const mk = (tone || base) + (k === "dish" ? "d" : "");
-      const fill = matOf[mk] || (matOf[mk] = new T.MeshLambertMaterial({ color: tone || base, flatShading: true, side: k === "dish" ? T.DoubleSide : T.FrontSide }));
+      const fill = matOf[mk] || (matOf[mk] = new T.MeshLambertMaterial({ color: tone || base, side: k === "dish" ? T.DoubleSide : T.FrontSide }));
       if (tone === tint.glass) fill.emissive = new T.Color(0x1a4a66); // 窓は少し光る
       const mesh = new T.Mesh(geo, fill);
       mesh.position.set(...pos);
@@ -1129,7 +1130,7 @@ float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
     const clump = (x, y) => Math.sin(x * 0.006 + seed) * Math.cos(y * 0.007 - seed) + Math.sin(x * 0.017 + y * 0.013) * 0.5;
     const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), pos = new T.Vector3(), up = new T.Vector3(0, 1, 0), col = new T.Color();
     // 森（円すいの木）
-    const NT = LOW ? 1800 : 6500, trees = new T.InstancedMesh(new T.ConeGeometry(4, 13, 6).translate(0, 6.5, 0), new T.MeshLambertMaterial({ flatShading: true }), NT);
+    const NT = LOW ? 1800 : 6500, trees = new T.InstancedMesh(new T.ConeGeometry(4, 13, 6).translate(0, 6.5, 0), new T.MeshLambertMaterial(), NT);
     let nt = 0;
     for (let tries = 0; tries < NT * 8 && nt < NT; tries++) {
       const x = R() * W, y = R() * H, h = world.heightAt(x, y);
@@ -1195,7 +1196,7 @@ float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
       // 駐機場・格納庫（かまぼこ形）・管制塔（上の窓が光る）
       const apron = new T.Mesh(new T.PlaneGeometry(130, 46).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x34373c }));
       apron.position.set(-20, -0.05, 46); rw.add(apron);
-      const hm = new T.MeshLambertMaterial({ color: 0x7b8088, flatShading: true }), dm = new T.MeshLambertMaterial({ color: 0x23262b });
+      const hm = new T.MeshLambertMaterial({ color: 0x7b8088 }), dm = new T.MeshLambertMaterial({ color: 0x23262b });
       for (const x of [-70, -42, -14]) {
         const hg = new T.Mesh(new T.CylinderGeometry(11, 11, 24, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), hm);
         hg.position.set(x, 0, 62); rw.add(hg);

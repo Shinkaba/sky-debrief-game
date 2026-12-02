@@ -52,7 +52,8 @@
     "視点の切り替え": "Change view", "一時停止": "Pause", "ゲームパッド": "Gamepad", "左スティック": "Left stick", "旋回・上昇下降": "Turn / climb / dive",
     "ミサイル": "Missile", "ロール": "Roll", "武器の切り替え": "Switch weapon", "僚機への指示": "Wingman orders", "一時停止 / 視点": "Pause / view",
     "こつ": "Tips", "空の敵は「= 同高度」のときに機銃が当たる。高さの差は ▲▼ で出る": "Your gun hits air targets when they show \"= SAME ALT\". Altitude difference is shown with ▲▼",
-    "MISSILE ALERT が出たら、旋回かロールでかわす": "When MISSILE ALERT appears, turn hard or roll to dodge", "出撃する": "Launch", "閉じる": "Close",
+    "MISSILE ALERT が出たら、旋回かロールでかわす。間に合わないときはチャフ（機体ごとに数が違う）。敵もチャフを使うので、続けて撃つとよい": "When MISSILE ALERT appears, turn hard or roll to dodge. If that is not enough, drop chaff (the count depends on your aircraft). Enemies use chaff too, so keep firing",
+    "チャフ（迫るミサイルをそらす。数に限りあり）": "Chaff (decoys incoming missiles; limited)", "チャフ": "Chaff", "出撃する": "Launch", "閉じる": "Close",
     // 一時停止
     "再開": "Resume", "やり直す": "Restart", "ミッション選択へ": "Mission select",
     // 設定

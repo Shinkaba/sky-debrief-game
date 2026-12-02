@@ -44,7 +44,7 @@
   const ALLY_NAMES = ["KESTREL 2", "KESTREL 3"];
 
   // ------------------------------------------------------------ ルール（rules.js：敵の性能、難易度、イベントの条件など）
-  const { KIND, START_ALT, DIFFS, refPoints, eventReady, routeLeft, AIRCRAFT, UPGRADES, planeStats, canBuy } = window.Rules;
+  const { KIND, START_ALT, DIFFS, refPoints, eventReady, routeLeft, AIRCRAFT, UPGRADES, CHAFF_MAX, planeStats, canBuy } = window.Rules;
 
   // ------------------------------------------------------------ 特殊兵装と僚機の設定
   const SPECIALS = {
@@ -135,6 +135,7 @@
     click() { sfx.tone(1200, 0.04, "square", 0.02); },
     empty() { sfx.tone(300, 0.05, "square", 0.03); sfx.tone(220, 0.06, "square", 0.03, 0.07); }, // 弾切れの空撃ち
     radio() { sfx.noise(0.12, 0.05, 3000); sfx.tone(1800, 0.06, "sine", 0.025, 0.05); }, // 無線のピッ
+    chaff() { sfx.noise(0.35, 0.22, 5200); sfx.tone(2600, 0.08, "square", 0.02, 0, 1800); }, // チャフをまく
     thunder(k) { sfx.noise(0.9 + k, 0.15 + 0.6 * k, 250 + 900 * k); sfx.tone(45, 1.2, "sine", 0.05 + 0.25 * k, 0, 28); }, // 雷（k：近さ 0〜1）
   };
 
@@ -436,7 +437,7 @@
     const p = { name: PLAYER.callsign, x: M.base.x * W, y: M.base.y * H, ang: M.startAng, spd: 280, hp: 100, alive: true,
       z: startZ, vz: 0, gunCd: 0, mslCd: 0, missiles: (LO.special === "none" ? 50 : 30) + PS.missiles, special: LO.special, sp: Math.round(sp.count * PS.spCount),
       plane: PS.name, planeId: PS.id, spdMul: PS.speed, turnMul: PS.turn, armor: PS.armor, mslMul: PS.mslDmg,
-      wing: 1, trail: [], bank: 0, rollT: -1, rollDir: 1, rollCd: 0, isPlayer: true };
+      wing: 1, trail: [], bank: 0, rollT: -1, rollDir: 1, rollCd: 0, isPlayer: true, chaff: PS.chaff, chaffMax: PS.chaff, chaffCd: 0 };
     const allies = [];
     for (let i = 0; i < LO.wingmen; i++) {
       const side = i === 0 ? 1 : -1;
@@ -476,7 +477,7 @@
       if (b) { b.lead = a; a.mate = b; b.side = Math.random() < 0.5 ? 1 : -1; }
     }
     for (const a of allies) a.track.push([a.x / W, a.y / H, 0, a.z]);
-    return { p, allies, friends: [p, ...allies], enemies, bullets: [], eBullets: [], missiles: [], eMissiles: [], bombs: [], flak: [],
+    return { p, allies, friends: [p, ...allies], enemies, bullets: [], eBullets: [], missiles: [], eMissiles: [], bombs: [], flak: [], chaffs: [],
       parts: [], rings: [], feed: [], wpn: 0, mlocks: [], mlockT: 0, radio: [], fired: {}, tacN: {},
       time: 0, shots: 0, hits: 0, lock: null, lockT: 0, locked: false, shake: 0,
       hurt: 0, alertCd: 0, alert: false, endT: 0, result: null, reason: null, out: false, outT: 0, warnCd: 0,
@@ -497,6 +498,22 @@
 
   // ------------------------------------------------------------ 演出
   // 弾が当たった所に散る火花（ang は弾の向き。火花は少し前に飛ぶ）
+  // チャフをまく：o の後ろに銀色の雲を出し、o を狙っているミサイル（list の中）の多くを雲のほうへそらす
+  const CHAFF_CD = 1.0, CHAFF_R = 1500, CHAFF_P = 0.8, CHAFF_P_ENEMY = 0.6; // そらす確率（自機 0.8・敵 0.6）
+  function dropChaff(o, list) {
+    const pr = o.isPlayer ? CHAFF_P : CHAFF_P_ENEMY;
+    const c = { x: o.x - Math.cos(o.ang) * 25, y: o.y - Math.sin(o.ang) * 25, z: o.z, vx: Math.cos(o.ang) * (o.spd || o.speed || 0) * 0.4, vy: Math.sin(o.ang) * (o.spd || o.speed || 0) * 0.4,
+      t: 2.5, alive: true, dead: false, isChaff: true, type: "air" };
+    g.chaffs.push(c);
+    g.chaffN = g.chaffN || { p: 0, e: 0 }; g.chaffN[o.isPlayer ? "p" : "e"]++;
+    for (const m of list) if (m.target === o && Math.hypot(m.x - o.x, m.y - o.y) < CHAFF_R && Math.random() < pr) m.target = c;
+    if (g.parts.length < 900) for (let i = 0; i < 26; i++) {
+      const a = Math.random() * TAU, sp = 40 + Math.random() * 120;
+      g.parts.push({ x: c.x, y: c.y, z: c.z, vx: c.vx + Math.cos(a) * sp, vy: c.vy + Math.sin(a) * sp, vz: (Math.random() - 0.2) * 500,
+        life: 0.9 + Math.random() * 1.1, max: 2, c: Math.random() < 0.5 ? [0.9, 0.95, 1] : [1, 0.85, 0.55] });
+    }
+    if (o.isPlayer) S.chaff();
+  }
   function hitSparks(x, y, alt, ang) {
     if (g.parts.length > 900) return;
     for (let i = 0; i < 7; i++) {
@@ -575,7 +592,7 @@
   })();
   // 破片：撃墜・撃破したときに飛び散り、煙を引きながら落ちる（形と材質は共有）
   const DEBRIS_GEO = [new T.BoxGeometry(3, 0.4, 2), new T.BoxGeometry(1.6, 1.2, 1.2), new T.TetrahedronGeometry(1.4)];
-  const DEBRIS_MAT = new T.MeshLambertMaterial({ color: 0x2a2826, flatShading: true });
+  const DEBRIS_MAT = new T.MeshLambertMaterial({ color: 0x2a2826 });
   function addDebris(x, y, alt, n, ang, spd) {
     if (LOW) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
@@ -714,7 +731,7 @@
     const endLine = { "BASE DEFENDED": "defended", "ALL PRIMARY TARGETS DESTROYED": "success", "TRANSPORT ARRIVED": "escortOk", "PILOT RESCUED": "rescueOk", "SHOT DOWN": "shotDown", "CRASHED": "crashed" }[reason];
     if (endLine) aw(endLine, { urgent: true });
     if (SIM > 1) console.log("END", M.id, result, reason, "t=" + g.time.toFixed(1), "hp=" + Math.round(g.p.hp),
-      "killed=" + g.enemies.filter(e => e.dead).map(e => e.name + "(" + e.by + ")").join(","), "allies=" + g.allies.map(a => a.alive ? a.hp : "LOST").join("/"), "dmg=" + Object.entries(g.dmgBy || {}).map(([k, v]) => k + ":" + v).join(","));
+      "killed=" + g.enemies.filter(e => e.dead).map(e => e.name + "(" + e.by + ")").join(","), "allies=" + g.allies.map(a => a.alive ? a.hp : "LOST").join("/"), "dmg=" + Object.entries(g.dmgBy || {}).map(([k, v]) => k + ":" + v).join(","), "chaff=" + (g.chaffN ? g.chaffN.p + "/" + g.chaffN.e : "0/0"));
     if (result === "success") sfx.rank(); else sfx.fail();
   }
 
@@ -793,6 +810,12 @@
 
       // 武器の切り替え（E）
       if (hit("f")) nextOrder();
+      // チャフ（Q）：自分を狙うミサイルをそらす
+      p.chaffCd -= dt;
+      if (control && hit("q")) {
+        if (p.chaff > 0 && p.chaffCd <= 0) { p.chaff--; p.chaffCd = CHAFF_CD; dropChaff(p, g.eMissiles); }
+        else if (p.chaff <= 0) { g.emptyChaff = 1.2; S.empty(); }
+      }
       if (control && hit("e") && p.special !== "none" && p.sp > 0) { g.wpn = 1 - g.wpn; g.lock = null; g.mlocks = []; S.click(); }
       const spKind = g.wpn === 1 && p.sp > 0 ? p.special : "msl";
 
@@ -921,8 +944,16 @@
         const yr = angDiff(prevAng, e.ang) / Math.max(dt, 1e-4); // 旋回の強さに合わせて傾く
         e.bank += (clamp(yr / e.turn, -1, 1) * 1.25 - e.bank) * Math.min(1, dt * 3);
         if (e.spinT >= 0 && g.clock - e.spinT >= 1.5) e.spinT = -1;
-        if (e.kind !== "bomber" && e.spinT < 0 && g.missiles.some(m => m.target === e && Math.hypot(m.x - e.x, m.y - e.y) < 350) && Math.random() < dt * 2) {
-          e.spinT = g.clock; e.spinDir = Math.random() < 0.5 ? 1 : -1; // ミサイルに狙われたらロールで逃げる
+        // ミサイルに狙われたらロールで逃げる（ロールの間はミサイルの追尾が鈍る）。エースと隊長機は必ず逃げ、少し間をあけてまた逃げる
+        const sharp = e.kind === "ace" || e.kind === "boss";
+        e.rollCd = (e.rollCd || 0) - dt;
+        if (e.kind !== "bomber" && e.spinT < 0 && e.rollCd <= 0 && g.missiles.some(m => m.target === e && Math.hypot(m.x - e.x, m.y - e.y) < (sharp ? 800 : 350)) && (sharp || Math.random() < dt * 2)) {
+          e.spinT = g.clock; e.spinDir = Math.random() < 0.5 ? 1 : -1; e.rollCd = 1.5 + (e.kind === "boss" ? 0.6 : sharp ? 1.2 : 0.5);
+        }
+        // チャフ：ミサイルが近づいたらまく（エースと隊長機はかならず。隊長機はたくさん積んでいる）
+        e.chaffCd = (e.chaffCd || 0) - dt;
+        if (e.chaff > 0 && e.chaffCd <= 0 && g.missiles.some(m => m.target === e && Math.hypot(m.x - e.x, m.y - e.y) < (sharp ? 650 : 500)) && (sharp || Math.random() < dt * 1.2)) {
+          e.chaff--; e.chaffCd = CHAFF_CD * (e.kind === "boss" ? 1.8 : 2.5); dropChaff(e, g.missiles);
         }
         if (sampleTrail) e.trail.push([e.x, e.y, e.z, rollOf(e), g.clock]);
         if (e.gun && e.kind !== "bomber" && e.engaged && d < e.range && Math.abs(angDiff(e.ang, toF)) < 0.2 && Math.abs(e.z - f.z) < GUN_BAND * 1.5) {
@@ -1028,11 +1059,14 @@
     // ミサイル（味方）
     for (const m of g.missiles) {
       if (m.target && !m.target.dead) {
-        m.ang = turnTo(m.ang, Math.atan2(m.target.y - m.y, m.target.x - m.x), m.turn * dt);
+        const rolling = m.target.type === "air" && m.target.spinT >= 0; // ロールしている敵は追いにくい（エースと隊長機はとくに）
+        const turn = !rolling ? m.turn : m.target.kind === "ace" || m.target.kind === "boss" ? 0.6 : m.turn * 0.4;
+        m.ang = turnTo(m.ang, Math.atan2(m.target.y - m.y, m.target.x - m.x), turn * dt);
         m.z += clamp(renderAlt(m.target) - m.z, -900 * dt, 900 * dt);
       }
       m.spd = Math.min(m.max, m.spd + 600 * dt);
       m.x += Math.cos(m.ang) * m.spd * dt; m.y += Math.sin(m.ang) * m.spd * dt; m.life -= dt;
+      if (m.target && m.target.isChaff && Math.hypot(m.x - m.target.x, m.y - m.target.y) < 30) { m.life = 0; explode(m.x, m.y, m.z, false); continue; } // チャフに当たって炸裂
       m.trail.push([m.x, m.y, m.z, 0, g.clock]);
       for (const e of g.enemies) {
         if (!e.dead && Math.hypot(m.x - e.x, m.y - e.y) < e.r + 6 && Math.abs(m.z - renderAlt(e)) < 250) {
@@ -1046,13 +1080,14 @@
     for (const m of g.eMissiles) {
       const f = m.target && m.target.alive ? m.target : null;
       if (f) {
-        const rolling = f.isPlayer && f.rollT >= 0;
-        m.ang = turnTo(m.ang, Math.atan2(f.y - m.y, f.x - m.x), (rolling ? 0.6 : m.turn) * dt);
+        const rolling = f.isPlayer ? f.rollT >= 0 : f.spinT >= 0; // ロールしている相手は追いにくい（僚機のロールも効く）
+        m.ang = turnTo(m.ang, Math.atan2(f.y - m.y, f.x - m.x), (rolling ? (f.isPlayer ? 0.6 : m.turn * 0.4) : m.turn) * dt);
         m.z += clamp(f.z - m.z, -420 * dt, 420 * dt); // 急な上昇・下降にはついてこられない
       }
       m.x += Math.cos(m.ang) * m.spd * dt; m.y += Math.sin(m.ang) * m.spd * dt; m.life -= dt;
       m.trail.push([m.x, m.y, m.z, 0, g.clock]);
-      if (f && Math.hypot(m.x - f.x, m.y - f.y) < 13 && Math.abs(m.z - f.z) < 200) { damageFriend(f, 22, "msl"); m.life = 0; explode(m.x, m.y, m.z, false); }
+      if (f && f.isChaff) { if (Math.hypot(m.x - f.x, m.y - f.y) < 30) { m.life = 0; explode(m.x, m.y, m.z, false); } } // チャフに当たって炸裂
+      else if (f && Math.hypot(m.x - f.x, m.y - f.y) < 13 && Math.abs(m.z - f.z) < 200) { damageFriend(f, 22, "msl"); m.life = 0; explode(m.x, m.y, m.z, false); }
       else if (m.life > 0 && (m.age = (m.age || 0) + dt) > 0.4 && m.z <= groundAt(m.x, m.y)) { m.life = 0; explode(m.x, m.y, groundAt(m.x, m.y), false); } // 山や海面に当たる（撃った直後は、地上の発射台のまわりの斜面に当たらないよう少し待つ）
       if (f && f.isPlayer && Math.hypot(m.x - p.x, m.y - p.y) < 1200) g.alert = true;
     }
@@ -1107,6 +1142,11 @@
     }
     fire.update(dt); smoke.update(dt); flashes.update(dt);
 
+    for (const c of g.chaffs) { // チャフの雲：少しずつ遅れて落ち、時間がたつと消える（追っていたミサイルはまっすぐ飛んでいく）
+      c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= 0.97; c.vy *= 0.97; c.z -= 25 * dt; c.t -= dt;
+      if (c.t <= 0) { c.alive = false; c.dead = true; }
+    }
+    prune(g.chaffs, c => c.alive);
     for (const q of g.parts) {
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= 600 * dt;
       q.vx *= 0.96; q.vy *= 0.96; q.life -= dt;
@@ -1122,6 +1162,7 @@
     if (opts.calm) g.shake = Math.min(g.shake, 3); // 揺れを弱める
     g.hurt = Math.max(0, g.hurt - dt);
     g.empty = Math.max(0, (g.empty || 0) - dt);
+    g.emptyChaff = Math.max(0, (g.emptyChaff || 0) - dt);
 
     g.alertCd -= dt;
     if (g.alert && mode === "play" && g.alertCd <= 0) { S.alert(); g.alertCd = 0.45; }
@@ -1663,6 +1704,7 @@
       if (!unlocked(best)) S.empty(); else if (best === menuSel) showBriefing(); else selectMission(best);
     });
     setOverlay(el);
+    if (storyPending != null) showStory(); // キャンペーンで進んだあと、まだ見ていない物語の場面
   }
   function selectMission(i) {
     menuSel = i;
@@ -1898,19 +1940,19 @@
     const rows = TOUCH ? [
       ["左半分をドラッグ", "左右で旋回、上下で上昇・下降（指を置いた所が中心）"],
       ["GUN（押している間）", "機銃"], ["MSL", "ミサイル（ロックした敵を追う）"], ["WPN", "通常ミサイル ⇔ 特殊兵装"],
-      ["ROLL", "ロール（ミサイルをかわす）"], ["加速 / 減速", "速さを変える"], ["II / VIEW", "一時停止 / 視点の切り替え"], ["WING", "僚機への指示（散開 → 目標攻撃 → 援護）"],
+      ["ROLL", "ロール（ミサイルをかわす）"], ["CHAFF", "チャフ（迫るミサイルをそらす。数に限りあり）"], ["加速 / 減速", "速さを変える"], ["II / VIEW", "一時停止 / 視点の切り替え"], ["WING", "僚機への指示（散開 → 目標攻撃 → 援護）"],
     ] : [
       [`← → / ${K("a")} ${K("d")}`, "旋回"], [`${K("w")} / ${K("s")}`, "上昇・下降"], [`${K("ArrowUp")} / ${K("ArrowDown")}`, "加速・減速"], [`${K(" ")} / Z`, "機銃"],
-      [K("x"), "ミサイル（ロックした敵を追う）"], [K("e"), "通常ミサイル ⇔ 特殊兵装"], [K("c"), "ロール（ミサイルをかわす）"],
+      [K("x"), "ミサイル（ロックした敵を追う）"], [K("e"), "通常ミサイル ⇔ 特殊兵装"], [K("c"), "ロール（ミサイルをかわす）"], [K("q"), "チャフ（迫るミサイルをそらす。数に限りあり）"],
       [K("v"), "視点の切り替え"], [K("f"), "僚機への指示（散開 → 目標攻撃 → 援護）"], [`${K("p")} / Esc`, "一時停止"],
     ];
-    const pad = [["左スティック", "旋回・上昇下降"], ["RT / LT", "加速・減速"], ["A", "機銃"], ["B", "ミサイル"], ["X", "ロール"], ["Y", "武器の切り替え"], ["LB", "僚機への指示"], ["START / BACK", "一時停止 / 視点"]];
+    const pad = [["左スティック", "旋回・上昇下降"], ["RT / LT", "加速・減速"], ["A", "機銃"], ["B", "ミサイル"], ["X", "ロール"], ["RB", "チャフ"], ["Y", "武器の切り替え"], ["LB", "僚機への指示"], ["START / BACK", "一時停止 / 視点"]];
     return `<table class="keys">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
       <h4>ゲームパッド</h4><table class="keys">${pad.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
       <h4>こつ</h4><ul class="tips">
         <li>空の敵は「= 同高度」のときに機銃が当たる。高さの差は ▲▼ で出る</li>
         <li>地上・海上の目標は、地面から ${STRAFE_ALT}m 以下（GND GUN OK）で機銃が届く。ミサイルならどの高さからでも狙える</li>
-        <li>MISSILE ALERT が出たら、旋回かロールでかわす</li>
+        <li>MISSILE ALERT が出たら、旋回かロールでかわす。間に合わないときはチャフ（機体ごとに数が違う）。敵もチャフを使うので、続けて撃つとよい</li>
         <li>赤い PULL UP は地面が近い合図。作戦空域（点線）の外に ${OUT_LIMIT} 秒いると失敗</li>
       </ul>`;
   }
@@ -2064,6 +2106,14 @@
     }
   }
 
+  // キャンペーンで進んだときの物語の場面（idx はクリアしたミッションの番号）
+  let storyPending = null;
+  function showStory() {
+    const idx = storyPending, M0 = MISSIONS[idx]; storyPending = null;
+    openModal(idx + 1 < MISSIONS.length ? "作戦の記録" : "キャンペーン完了", `CHAPTER ${idx + 1}`,
+      `<p class="story">${esc(M0.story || "")}</p>${idx + 1 < MISSIONS.length ? `<p class="story-next">次の作戦：MISSION ${String(idx + 2).padStart(2, "0")}「${esc(MISSIONS[idx + 1].name)}」が開いた</p>` : `<p class="story-next">すべての作戦を完了した。お疲れさま、KESTREL 1。</p>`}`,
+      [{ label: "OK", pri: true, fn: closeModal }]);
+  }
   function toDebrief() {
     mode = "debrief";
     radioEl.pause();
@@ -2107,15 +2157,11 @@
     }
     // キャンペーンで、まだクリアしていない次のミッションをクリアしたら進める（物語の場面を出す）
     const idx = MISSIONS.indexOf(M), advanced = campaign && g.result === "success" && idx === campaignCleared();
-    if (advanced) store.set("campaign", idx + 1);
+    if (advanced) { store.set("campaign", idx + 1); storyPending = idx; } // 物語の場面は、次にミッション選択を開いたときに出す（もう一度・出撃準備へを選んでも見逃さない）
     const toMenu = () => {
       screen.destroy(); screen = null;
-      if (!advanced) { showMenu(); return; }
-      if (idx + 1 < MISSIONS.length) menuSel = idx + 1;
+      if (advanced && idx + 1 < MISSIONS.length) menuSel = idx + 1;
       showMenu();
-      openModal(idx + 1 < MISSIONS.length ? "作戦の記録" : "キャンペーン完了", `CHAPTER ${idx + 1}`,
-        `<p class="story">${esc(M.story || "")}</p>${idx + 1 < MISSIONS.length ? `<p class="story-next">次の作戦：MISSION ${String(idx + 2).padStart(2, "0")}「${esc(MISSIONS[idx + 1].name)}」が開いた</p>` : `<p class="story-next">すべての作戦を完了した。お疲れさま、KESTREL 1。</p>`}`,
-        [{ label: "OK", pri: true, fn: closeModal }]);
     };
     screen = Debrief.show(data, {
       root: viewport,
@@ -2140,7 +2186,7 @@
         <h4>機体</h4><div class="hg-list">${Object.entries(AIRCRAFT).map(([id, a]) => {
           const own = h.owned.includes(id), use = h.plane === id, cb = canBuy(h, "plane", id);
           return `<div class="hg-item${use ? " on" : ""}"><div class="hg-name"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div>
-            <div class="hg-stats">${bar("速さ", a.speed, 0.8, 1.15)}${bar("旋回", a.turn, 0.8, 1.15)}${bar("装甲", a.armor, 0.6, 1.5)}${bar("ミサイル", 30 + a.missiles, 18, 42)}</div>
+            <div class="hg-stats">${bar("速さ", a.speed, 0.8, 1.15)}${bar("旋回", a.turn, 0.8, 1.15)}${bar("装甲", a.armor, 0.6, 1.5)}${bar("ミサイル", 30 + a.missiles, 18, 42)}${bar("チャフ", a.chaff, 0, CHAFF_MAX)}</div>
             <button data-plane="${id}" ${use || (!own && !cb.ok) ? "disabled" : ""}>${use ? "使用中" : own ? "使う" : `買う ${a.price.toLocaleString()} Cr`}</button></div>`;
         }).join("")}</div>
         <h4>強化</h4><div class="hg-list">${Object.entries(UPGRADES).map(([id, u]) => {

@@ -338,6 +338,7 @@ body { background: radial-gradient(ellipse at 50% 40%, #0b1c2a 0%, #050a11 70%);
 #touch:not(.sp) .t-wpn { display: none; }
 #touch:not(.wing) .t-wing { display: none; }
 #touch .t-roll { right: calc(206px + env(safe-area-inset-right)); bottom: 30px; width: 60px; height: 60px; }
+#touch .t-chaff { right: calc(122px + env(safe-area-inset-right)); bottom: 114px; width: 62px; height: 62px; font-size: 11px; border-color: rgba(200,220,255,.75); }
 #touch .t-acc, #touch .t-brk { bottom: 196px; width: 72px; height: 40px; border-radius: 20px; font-size: 12px; }
 #touch .t-acc { right: calc(18px + env(safe-area-inset-right)); }
 #touch .t-brk { right: calc(98px + env(safe-area-inset-right)); }

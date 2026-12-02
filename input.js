@@ -11,7 +11,7 @@
     const ACTIONS = [
       { key: "a", name: "左に旋回" }, { key: "d", name: "右に旋回" }, { key: "w", name: "上昇" }, { key: "s", name: "下降" },
       { key: "ArrowUp", name: "加速" }, { key: "ArrowDown", name: "減速" }, { key: " ", name: "機銃" }, { key: "x", name: "ミサイル" },
-      { key: "c", name: "ロール" }, { key: "e", name: "武器の切り替え" }, { key: "f", name: "僚機への指示" }, { key: "v", name: "視点の切り替え" },
+      { key: "c", name: "ロール" }, { key: "q", name: "チャフ" }, { key: "e", name: "武器の切り替え" }, { key: "f", name: "僚機への指示" }, { key: "v", name: "視点の切り替え" },
       { key: "p", name: "一時停止" },
     ];
     let binds = {}; // { 元のキー: 割り当てたキー }
@@ -43,7 +43,7 @@
     //   左スティック：旋回・上昇下降（タッチのスティックと同じ stick を使う）、RT / LT：加速・減速
     //   A：機銃（押している間）  B：ミサイル  X：ロール  Y：武器の切り替え  LB：僚機への指示  START：一時停止  BACK：視点
     //   メニューでは十字キー / 左スティック上下で選び、A で決定、B で戻る
-    const PAD = { 0: " ", 1: "x", 2: "c", 3: "e", 4: "f", 9: "p", 8: "v", 12: "ArrowUpPad", 13: "ArrowDownPad" };
+    const PAD = { 0: " ", 1: "x", 2: "c", 3: "e", 4: "f", 5: "q", 9: "p", 8: "v", 12: "ArrowUpPad", 13: "ArrowDownPad" };
     let padPrev = [], padAxisPrev = 0, padUsed = false;
     function pollPad() {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -66,7 +66,7 @@
         const h = { " ": now[0], ArrowUp: now[7], ArrowDown: now[6] };
         for (const k in h) hold(h[k], k);
         now.hold = h;
-        for (const i of [1, 2, 3, 4, 8, 9]) if (edge(i)) pressed.add(PAD[i]);
+        for (const i of [1, 2, 3, 4, 5, 8, 9]) if (edge(i)) pressed.add(PAD[i]);
       } else {
         if (padPrev.hold) for (const k in padPrev.hold) if (padPrev.hold[k]) keys.delete(k); // 押したままのボタンを離したことにする
         // メニュー・ブリーフィング・一時停止：A＝Enter、B＝Escape、上下で選ぶ
@@ -96,7 +96,7 @@
         <div class="t-btns">
           <button class="t-acc" data-hold="ArrowUp">加速</button><button class="t-brk" data-hold="ArrowDown">減速</button>
           <button class="t-gun" data-hold=" ">GUN</button><button class="t-msl" data-tap="x">MSL</button>
-          <button class="t-wpn" data-tap="e">WPN</button><button class="t-roll" data-tap="c">ROLL</button>
+          <button class="t-wpn" data-tap="e">WPN</button><button class="t-roll" data-tap="c">ROLL</button><button class="t-chaff" data-tap="q">CHAFF</button>
         </div>
         <div class="t-rotate">横向きにしてください<small>ROTATE YOUR DEVICE</small></div>`;
       document.body.appendChild(el);

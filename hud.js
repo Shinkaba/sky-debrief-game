@@ -238,6 +238,10 @@
       ctx.font = `700 18px ${FONT}`; ctx.fillStyle = "#d8f3ef"; ctx.fillText(`${Math.round(p.hp)}%`, bx + 210, by + 19);
       ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "#6c9693";
       ctx.fillText(`SPD ${Math.round(p.spd * 2)}   GUN ∞`, bx, by + 40);
+      if (p.chaffMax) { // チャフの残り（ないときは赤。空撃ちしたときは少し点滅）
+        ctx.fillStyle = p.chaff <= 0 ? (g.emptyChaff > 0 && Math.floor(now / 150) % 2 ? "#ffffff" : HC.red) : "#bfd4ff";
+        ctx.fillText(`CHAFF ${"■".repeat(p.chaff)}${"□".repeat(Math.max(0, p.chaffMax - p.chaff))}`, bx + 140, by + 40);
+      }
       const weapons = [["MSL", p.missiles]];
       if (p.special !== "none") weapons.push([SPECIALS[p.special].short, p.sp]);
       weapons.forEach(([nm, n], i) => {

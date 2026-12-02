@@ -9,16 +9,16 @@
   // 敵の種類ごとの性能
   //   gun: 機銃・対空砲の間隔（秒）、range: 射程、ceil: 弾が届く高さ（m）
   //   msl: ミサイルの間隔、mslSpd / mslTurn: ミサイルの速さと曲がりやすさ
-  //   flak: 高射砲（狙った高さで炸裂する弾）の間隔、tail: 爆撃機の後部機銃の間隔
+  //   flak: 高射砲（狙った高さで炸裂する弾）の間隔、tail: 爆撃機の後部機銃の間隔、chaff: 積んでいるチャフの数（ミサイルをそらす）
   const KIND = {
-    fighter:  { type: "air", hp: 30, r: 12, speed: 250, turn: 1.6, gun: 1.1, range: 520 },
-    attacker: { type: "air", hp: 36, r: 13, speed: 215, turn: 1.25, gun: 1.6, range: 480 },
-    ace:      { type: "air", hp: 70, r: 12, speed: 310, turn: 2.2, gun: 0.6, range: 600, msl: 7, mslSpd: 470, mslTurn: 1.9 },
-    awacs:    { type: "air", hp: 40, r: 16, speed: 160, turn: 0.6 },
-    transport: { type: "air", hp: 150, r: 22, speed: 50, turn: 0.4 },  // 敵の輸送機（撃ってこない。航路をたどって逃げる）
-    boss:     { type: "air", hp: 260, r: 13, speed: 335, turn: 2.5, gun: 0.45, range: 650, msl: 5, mslSpd: 510, mslTurn: 2.1 }, // 敵の隊長（とても強いエース）
+    fighter:  { type: "air", hp: 30, r: 12, speed: 250, turn: 1.6, gun: 1.1, range: 520, chaff: 1 },
+    attacker: { type: "air", hp: 36, r: 13, speed: 215, turn: 1.25, gun: 1.6, range: 480, chaff: 1 },
+    ace:      { type: "air", hp: 70, r: 12, speed: 310, turn: 2.2, gun: 0.6, range: 600, msl: 7, mslSpd: 470, mslTurn: 1.9, chaff: 2 },
+    awacs:    { type: "air", hp: 40, r: 16, speed: 160, turn: 0.6, chaff: 1 },
+    transport: { type: "air", hp: 150, r: 22, speed: 50, turn: 0.4, chaff: 1 },  // 敵の輸送機（撃ってこない。航路をたどって逃げる）
+    boss:     { type: "air", hp: 500, r: 13, speed: 335, turn: 2.5, gun: 0.45, range: 650, msl: 5, mslSpd: 510, mslTurn: 2.1, chaff: 5 }, // 敵の隊長（とても強いエース。チャフも多い）
     drone:    { type: "air", hp: 20, r: 12, speed: 120, turn: 0.4 },  // 練習飛行の標的機（撃ってこない。同じ所を回る）
-    bomber:   { type: "air", hp: 160, r: 22, speed: 26, turn: 0.35, tail: 0.45, range: 460 },
+    bomber:   { type: "air", hp: 160, r: 22, speed: 26, turn: 0.35, tail: 0.45, range: 460, chaff: 1 },
     aa:       { type: "ground", hp: 40, r: 15, gun: 0.8, range: 620, ceil: 3000 },
     spaag:    { type: "ground", hp: 45, r: 15, gun: 0.22, range: 720, ceil: 2500, speed: 18, turn: 0.3 },
     flak:     { type: "ground", hp: 50, r: 16, flak: 1.3, range: 1150, ceil: 6500 },
@@ -165,10 +165,11 @@
 
   // ------------------------------------------------------------ 格納庫（報酬のクレジットで買う機体と強化）
   //   speed：最高速度・巡航速度の倍率、turn：旋回の倍率、armor：耐久の倍率（受けるダメージが 1/armor になる）、missiles：通常ミサイルの数に足す
+  const CHAFF_MAX = 6; // 自機が積めるチャフの数の上限
   const AIRCRAFT = {
-    vermilion: { name: "XF-9 VERMILION", short: "VERMILION", desc: "バランスのよい標準機", price: 0, speed: 1, turn: 1, armor: 1, missiles: 0 },
-    swift: { name: "XF-12 SWIFT", short: "SWIFT", desc: "速くよく曲がるが、打たれ弱い", price: 30000, speed: 1.12, turn: 1.12, armor: 0.8, missiles: -6 },
-    bastion: { name: "XA-7 BASTION", short: "BASTION", desc: "重い装甲と多くのミサイル。遅く、曲がりにくい", price: 30000, speed: 0.92, turn: 0.9, armor: 1.5, missiles: 12 },
+    vermilion: { name: "XF-9 VERMILION", short: "VERMILION", desc: "バランスのよい標準機", price: 0, speed: 1, turn: 1, armor: 1, missiles: 0, chaff: 4 },
+    swift: { name: "XF-12 SWIFT", short: "SWIFT", desc: "速くよく曲がるが、打たれ弱い", price: 30000, speed: 1.12, turn: 1.12, armor: 0.8, missiles: -6, chaff: 3 },
+    bastion: { name: "XA-7 BASTION", short: "BASTION", desc: "重い装甲と多くのミサイル。遅く、曲がりにくい", price: 30000, speed: 0.92, turn: 0.9, armor: 1.5, missiles: 12, chaff: 6 },
   };
   //   強化：段階ごとの値段。msl はミサイルの威力（1 段ごとに +15%）、sp は特殊兵装の数（1 段ごとに +50%）
   const UPGRADES = {
@@ -179,7 +180,7 @@
   function planeStats(id, ups = {}) {
     const a = AIRCRAFT[id] || AIRCRAFT.vermilion;
     const lv = k => Math.max(0, Math.min(UPGRADES[k].prices.length, ups[k] || 0));
-    return { id: AIRCRAFT[id] ? id : "vermilion", name: a.name, speed: a.speed, turn: a.turn, armor: a.armor, missiles: a.missiles,
+    return { id: AIRCRAFT[id] ? id : "vermilion", name: a.name, speed: a.speed, turn: a.turn, armor: a.armor, missiles: a.missiles, chaff: Math.min(CHAFF_MAX, a.chaff || 0),
       mslDmg: 1 + UPGRADES.msl.per * lv("msl"), spCount: 1 + UPGRADES.sp.per * lv("sp") };
   }
   // 買えるか：{ ok, reason }（hangar は { credits, owned: [機体], ups: { msl: 段 } }）
@@ -196,5 +197,5 @@
     const price = u.prices[lv];
     return h.credits >= price ? { ok: true, price } : { ok: false, reason: "クレジットが足りない", price };
   }
-  window.Rules = { KIND, START_ALT, DIFFS, refPoints, eventReady, routeLeft, fighterAI, bombImpact, angDiff, AIRCRAFT, UPGRADES, planeStats, canBuy, isShielded };
+  window.Rules = { KIND, START_ALT, DIFFS, refPoints, eventReady, routeLeft, fighterAI, bombImpact, angDiff, AIRCRAFT, UPGRADES, CHAFF_MAX, planeStats, canBuy, isShielded };
 })();

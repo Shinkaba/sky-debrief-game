@@ -2,7 +2,7 @@
 //   入れたとき：ゲームに要るファイルをまとめて保存する（音声は聞いたときに保存）
 //   読むとき：保存したものをすぐ返し、裏で新しいものを取ってきて差し替える（次に開いたとき新しくなる）
 // ファイルを足したり名前を変えたりしたら、VERSION を上げる
-const VERSION = "v5";
+const VERSION = "v6";
 const CACHE = "sky-debrief-" + VERSION;
 const CORE = [
   "./", "index.html", "debrief.html", "style.css", "manifest.webmanifest",

@@ -230,12 +230,21 @@
         }
       }
       // 機体の状態と武器
-      const bx = TOUCH ? HW / 2 - 140 : 24, by = HH - (TOUCH ? 90 : 100); // タッチのときは下の真ん中（左右はスティックとボタン）
+      // タッチのときは下の真ん中。左のスティック（画面の左 185px）と右のボタン（右 276px）の間に収める。狭いときは % を ARMOR の行に寄せて幅を詰める
+      let bx = TOUCH ? HW / 2 - 140 : 24, compact = false;
+      const by = HH - (TOUCH ? 90 : 100);
+      if (TOUCH) {
+        const lo = 185 / HS, hi = (HW * HS - 276) / HS;
+        compact = hi - lo < 262;
+        bx = Math.max(lo, Math.min(bx, hi - (compact ? 215 : 260)));
+      }
       ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "#6c9693"; ctx.fillText("ARMOR", bx, by);
       ctx.strokeStyle = "rgba(47,214,200,.5)"; ctx.lineWidth = 1; ctx.strokeRect(bx, by + 8, 200, 10);
       ctx.fillStyle = p.hp > 50 ? "#2fd6c8" : p.hp > 25 ? HC.amber : HC.red;
       ctx.fillRect(bx + 2, by + 10, 196 * (p.hp / 100), 6);
-      ctx.font = `700 18px ${FONT}`; ctx.fillStyle = "#d8f3ef"; ctx.fillText(`${Math.round(p.hp)}%`, bx + 210, by + 19);
+      ctx.font = `700 18px ${FONT}`; ctx.fillStyle = "#d8f3ef";
+      if (compact) { ctx.textAlign = "right"; ctx.fillText(`${Math.round(p.hp)}%`, bx + 200, by + 2); ctx.textAlign = "left"; }
+      else ctx.fillText(`${Math.round(p.hp)}%`, bx + 210, by + 19);
       ctx.font = `600 12px ${FONT}`; ctx.fillStyle = "#6c9693";
       ctx.fillText(`SPD ${Math.round(p.spd * 2)}   GUN ∞`, bx, by + 40);
       if (p.chaffMax) { // チャフの残り（ないときは赤。空撃ちしたときは少し点滅）
@@ -338,7 +347,7 @@
       const a = Math.min(1, r.t * 5, (r.dur - r.t) * 3);
       if (a <= 0) return;
       const col = /^KESTREL/.test(r.who) ? HC.green : r.who.startsWith("敵") ? HC.red : "#2fd6c8";
-      const y = HH - (TOUCH ? 150 : 128), w = clamp(HW - 600, 420, 720); // 左下の機体情報と右下の地図にかからない幅
+      const y = HH - (TOUCH ? 150 : 128), w = TOUCH ? clamp(Math.min(HW - 600, 2 * ((HW * HS - 192) / HS - HW / 2)), 320, 720) : clamp(HW - 600, 420, 720); // 左下の機体情報と右下の地図（タッチでは右のボタン）にかからない幅
       ctx.globalAlpha = a;
       ctx.font = `15px ${JP}`;
       const lines = wrapText(r.text, w - 40);
